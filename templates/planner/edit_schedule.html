@@ -1,0 +1,617 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+{% url 'edit_schedule' as edit_schedule_url %}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
+    <h1 class="h3 mb-0">Edit Schedule</h1>
+    {% include "planner/_snapshot_history_controls.html" with history_next_url=edit_schedule_url %}
+</div>
+<p class="text-muted">Week: {{ week_start }} to {{ week_end }}</p>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+            <h2 class="h6 mb-0">Schedule Safety Checker</h2>
+            <div class="d-flex flex-wrap gap-2">
+                <form method="post" class="m-0">
+                    {% csrf_token %}
+                    <button id="tour-safety-scan-btn" class="btn btn-sm btn-outline-primary" type="submit" name="action" value="safety_check_week">
+                        Scan This Week
+                    </button>
+                </form>
+                {% if safety_feedback %}
+                    <form method="post" class="m-0">
+                        {% csrf_token %}
+                        <button class="btn btn-sm btn-outline-secondary" type="submit" name="action" value="clear_safety_feedback">
+                            Clear
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+        <p class="small text-muted mb-3">Use Check on each row before Save, or run weekly scan before major changes.</p>
+
+        {% if safety_feedback %}
+            <div class="alert {% if safety_feedback.is_safe %}alert-success{% else %}alert-warning{% endif %} py-2 mb-0">
+                <p class="fw-semibold mb-1">{{ safety_feedback.title }}</p>
+                <p class="small mb-2">{{ safety_feedback.summary }}</p>
+
+                {% if safety_feedback.report %}
+                    {% if safety_feedback.report.blocking %}
+                        <p class="small fw-semibold mb-1">Blocking issues</p>
+                        <ul class="small mb-2">
+                            {% for item in safety_feedback.report.blocking %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if safety_feedback.report.warnings %}
+                        <p class="small fw-semibold mb-1">Warnings</p>
+                        <ul class="small mb-2">
+                            {% for item in safety_feedback.report.warnings %}
+                                <li>{{ item }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    {% if safety_feedback.report.suggestions %}
+                        <p class="small fw-semibold mb-1">Suggested Move Targets</p>
+                        <ul class="small mb-2">
+                            {% for item in safety_feedback.report.suggestions %}
+                                <li>
+                                    {{ item.weekday }}, {{ item.date }}:
+                                    {% if item.fit %}
+                                        fits (remaining {{ item.remaining_hours_after_other_tasks|duration_label }}).
+                                    {% else %}
+                                        needs {{ item.extra_needed_hours|duration_label }} extra.
+                                    {% endif %}
+                                    {% if item.free_windows and item.free_windows != "none" %}
+                                        Free windows: {{ item.free_windows }}.
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                    <p class="small mb-0">
+                        Date: {{ safety_feedback.report.date }} |
+                        Requested: {{ safety_feedback.report.requested_hours|duration_label }} |
+                        Free: {{ safety_feedback.report.free_hours|duration_label }} |
+                        Remaining after other tasks: {{ safety_feedback.report.remaining_hours_after_other_tasks|duration_label }}
+                    </p>
+                {% endif %}
+
+                {% if safety_feedback.rows %}
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm mb-0 align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Task</th>
+                                    <th>Requested</th>
+                                    <th>Blocking</th>
+                                    <th>Warnings</th>
+                                    <th>Suggestions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in safety_feedback.rows %}
+                                    <tr>
+                                        <td>{{ row.date }}</td>
+                                        <td>{{ row.task }}</td>
+                                        <td>{{ row.requested_hours|duration_label }}</td>
+                                        <td class="small">
+                                            {% if row.blocking %}
+                                                {% for item in row.blocking %}
+                                                    <div>{{ item }}</div>
+                                                {% endfor %}
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                        <td class="small">
+                                            {% if row.warnings %}
+                                                {% for item in row.warnings %}
+                                                    <div>{{ item }}</div>
+                                                {% endfor %}
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                        <td class="small">
+                                            {% if row.suggestions %}
+                                                {% for item in row.suggestions %}
+                                                    <div>
+                                                        {{ item.weekday }}, {{ item.date }}
+                                                        {% if item.fit %}
+                                                            (fits)
+                                                        {% else %}
+                                                            (+{{ item.extra_needed_hours|duration_label }})
+                                                        {% endif %}
+                                                    </div>
+                                                {% endfor %}
+                                            {% else %}
+                                                -
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+
+                {% if safety_feedback.day_rows %}
+                    <div class="table-responsive mt-2">
+                        <table class="table table-sm mb-0 align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Day</th>
+                                    <th>Planned</th>
+                                    <th>Capacity</th>
+                                    <th>Overflow</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in safety_feedback.day_rows %}
+                                    <tr>
+                                        <td>{{ row.day }}</td>
+                                        <td>{{ row.planned_hours|duration_label }}</td>
+                                        <td>{{ row.capacity_hours|duration_label }}</td>
+                                        <td>
+                                            {% if row.overflow_hours > 0 %}
+                                                <span class="text-danger fw-semibold">{{ row.overflow_hours|duration_label }}</span>
+                                            {% else %}
+                                                0 minutes
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+        {% else %}
+            <p class="small text-muted mb-0">No safety check run yet.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="alert alert-warning border-0 shadow-sm mb-4">
+    <div class="d-flex flex-wrap gap-3 justify-content-between align-items-center mb-3">
+        <div>
+            <p class="fw-semibold mb-1">Missed tasks from previous days?</p>
+            <p class="small mb-0">Use Smart Reschedule to move overdue unfinished tasks into available upcoming slots.</p>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <form method="post" class="m-0">
+                {% csrf_token %}
+                <button class="btn btn-warning fw-semibold px-3" type="submit" name="action" value="reschedule_missed">
+                    Smart Reschedule Missed Tasks
+                </button>
+            </form>
+            <form method="post" class="m-0">
+                {% csrf_token %}
+                <button class="btn btn-outline-warning fw-semibold px-3" type="submit" name="action" value="auto_replan_week">
+                    Auto Replan Week
+                </button>
+            </form>
+        </div>
+    </div>
+    <p class="small fw-semibold mb-1">How to use:</p>
+    <p class="small mb-2">1. Review missed tasks below. 2. Click Smart Reschedule once. 3. Check updated dates in the table.</p>
+    <div class="bg-white rounded-3 border p-2">
+        <p class="small fw-semibold mb-2">Missed Task List</p>
+        {% if missed_tasks %}
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Task</th>
+                            <th>Subject</th>
+                            <th>Planned</th>
+                            <th>Remaining</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in missed_tasks %}
+                            <tr>
+                                <td>{{ row.date }}</td>
+                                <td>{{ row.title }}</td>
+                                <td>{{ row.subject_name }}</td>
+                                <td>{{ row.planned|duration_label }}</td>
+                                <td>{{ row.remaining|duration_label }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="small text-muted mb-0">No missed task.</p>
+        {% endif %}
+    </div>
+    {% if unplaced_replan_tasks %}
+        <div class="bg-white rounded-3 border p-2 mt-2">
+            <p class="small fw-semibold mb-2">Still Unplaced After Auto Replan</p>
+            <div class="table-responsive">
+                <table class="table table-sm mb-0 align-middle">
+                    <thead>
+                        <tr>
+                            <th>Task</th>
+                            <th>Subject</th>
+                            <th>From Date</th>
+                            <th>Duration</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in unplaced_replan_tasks %}
+                            <tr>
+                                <td>{{ row.title }}</td>
+                                <td>{{ row.subject_name }}</td>
+                                <td>{{ row.date }}</td>
+                                <td>{{ row.duration|duration_label }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+{% if pending_overflow_update %}
+    <div class="alert alert-info border-0 shadow-sm mb-4">
+        <p class="fw-semibold mb-1">Extra free time needed to apply the extension</p>
+        <p class="small mb-3">
+            Task <strong>{{ pending_overflow_update.plan.title }}</strong> on {{ pending_overflow_update.date }}
+            needs at least {{ pending_overflow_update.required_extra_hours|duration_label }} extra.
+        </p>
+        {% if pending_overflow_update.move_suggestions %}
+            <p class="small fw-semibold mb-1">Suggested move targets</p>
+            <ul class="small mb-3">
+                {% for item in pending_overflow_update.move_suggestions %}
+                    <li>
+                        {{ item.weekday }}, {{ item.date }}:
+                        {% if item.fit %}
+                            fits (remaining {{ item.remaining_hours_after_other_tasks|duration_label }}).
+                        {% else %}
+                            still needs {{ item.extra_needed_hours|duration_label }} extra.
+                        {% endif %}
+                        {% if item.free_windows and item.free_windows != "none" %}
+                            Free windows: {{ item.free_windows }}.
+                        {% endif %}
+                    </li>
+                {% endfor %}
+            </ul>
+        {% endif %}
+        <p class="small text-muted mb-3">If not enough, you can apply only what fits.</p>
+        <form method="post" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="confirm_extra_time_and_update">
+            <div class="col-md-3">
+                <label class="form-label">Extra start</label>
+                <input type="time" class="form-control form-control-sm" name="extra_start_time" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label">Extra end</label>
+                <input type="time" class="form-control form-control-sm" name="extra_end_time" required>
+            </div>
+            <div class="col-md-6 d-flex flex-wrap gap-2">
+                <button class="btn btn-primary btn-sm" type="submit" name="apply_mode" value="full">Add and Apply Full</button>
+                <button class="btn btn-outline-primary btn-sm" type="submit" name="apply_mode" value="partial">Apply What Fits</button>
+            </div>
+        </form>
+        <form method="post" class="mt-2">
+            {% csrf_token %}
+            <button class="btn btn-outline-primary btn-sm me-2" type="submit" name="action" value="apply_limited_pending_update">
+                Apply Limited Time Only
+            </button>
+            <button class="btn btn-outline-secondary btn-sm" type="submit" name="action" value="cancel_pending_update">
+                No Changes (Keep Current Plan)
+            </button>
+        </form>
+    </div>
+{% endif %}
+
+{% if extra_periods %}
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <h2 class="h6 mb-3">Extra Free-Time Periods (This Week)</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Date</th>
+                            <th>Time</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in extra_periods %}
+                            <tr>
+                                <td>{{ row.date }}</td>
+                                <td>{{ row.start_time|time:"H:i" }} - {{ row.end_time|time:"H:i" }}</td>
+                                <td>
+                                    <form method="post" class="m-0">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete_extra_period">
+                                        <input type="hidden" name="extra_period_id" value="{{ row.id }}">
+                                        <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+{% endif %}
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h6 mb-3">Quick Add Manual Task</h2>
+        <p class="small text-muted mb-3">Use minutes for cleaner planning (example: 45, 90, 120).</p>
+        <form method="post" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_task">
+            <div class="col-lg-3 col-md-6">
+                <label class="form-label">Task</label>
+                <input type="text" class="form-control form-control-sm" name="new_title" required>
+            </div>
+            <div class="col-lg-2 col-md-6">
+                <label class="form-label">Subject (optional)</label>
+                <select class="form-select form-select-sm" name="new_subject">
+                    <option value="">General</option>
+                    {% for subject in subjects %}
+                        <option value="{{ subject.id }}">{{ subject.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label">Date</label>
+                <input type="date" class="form-control form-control-sm" name="new_date" required>
+            </div>
+            <div class="col-lg-2 col-md-4">
+                <label class="form-label">Duration (min)</label>
+                <input type="number" step="1" min="1" class="form-control form-control-sm" name="new_duration_minutes" placeholder="e.g. 90" inputmode="numeric" required>
+            </div>
+            <div class="col-lg-1 col-md-4">
+                <label class="form-label">Priority</label>
+                <select class="form-select form-select-sm" name="new_manual_priority">
+                    <option value="">Auto</option>
+                    <option value="5">5</option>
+                    <option value="4">4</option>
+                    <option value="3">3</option>
+                    <option value="2">2</option>
+                    <option value="1">1</option>
+                </select>
+            </div>
+            <div class="col-lg-2 col-md-12">
+                <button class="btn btn-primary btn-sm w-100" type="submit">Add Task</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if plans %}
+    <div class="table-responsive edit-schedule-table-wrap">
+        <table class="table table-bordered align-middle bg-white shadow-sm edit-schedule-table">
+            <colgroup>
+                <col class="col-day">
+                <col class="col-task">
+                <col class="col-priority">
+                <col class="col-planned">
+                <col class="col-actual">
+                <col class="col-notes">
+                <col class="col-completed">
+                <col class="col-actions">
+            </colgroup>
+            <thead class="table-light">
+                <tr>
+                    <th>Day</th>
+                    <th>Task</th>
+                    <th>Priority</th>
+                    <th>Planned (min)</th>
+                    <th>Actual (min)</th>
+                    <th>Notes</th>
+                    <th>Completed</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+                <tbody>
+                    {% for plan in plans %}
+                    <tr class="{% if plan.completed %}table-success edit-row-completed{% endif %}">
+                        <form method="post">
+                            {% csrf_token %}
+                            <input type="hidden" name="plan_id" value="{{ plan.id }}">
+                            <td>
+                                <input type="date" class="form-control form-control-sm" name="date" value="{{ plan.date|date:'Y-m-d' }}">
+                            </td>
+                            <td>
+                                <textarea
+                                    maxlength="120"
+                                    class="form-control form-control-sm edit-task-field"
+                                    name="title"
+                                    rows="2"
+                                    placeholder="Task (Shift+Enter for new line)"
+                                    data-task-editor
+                                >{{ plan.title }}</textarea>
+                            </td>
+                            <td>
+                                <select class="form-select form-select-sm" name="manual_priority">
+                                    <option value="" {% if plan.manual_priority is None %}selected{% endif %}>Auto</option>
+                                    <option value="5" {% if plan.manual_priority == 5 %}selected{% endif %}>5</option>
+                                    <option value="4" {% if plan.manual_priority == 4 %}selected{% endif %}>4</option>
+                                    <option value="3" {% if plan.manual_priority == 3 %}selected{% endif %}>3</option>
+                                    <option value="2" {% if plan.manual_priority == 2 %}selected{% endif %}>2</option>
+                                    <option value="1" {% if plan.manual_priority == 1 %}selected{% endif %}>1</option>
+                                </select>
+                            </td>
+                            <td>
+                                <input type="number" step="1" min="1" class="form-control form-control-sm" name="duration_minutes" value="{{ plan.duration_minutes_display }}" placeholder="e.g. 90" inputmode="numeric">
+                            </td>
+                            <td>
+                                <input type="number" step="1" min="1" class="form-control form-control-sm" name="actual_duration_minutes" value="{{ plan.actual_duration_minutes_display }}" placeholder="e.g. 75" inputmode="numeric">
+                            </td>
+                            <td>
+                                <textarea
+                                    maxlength="250"
+                                    class="form-control form-control-sm edit-notes-field"
+                                    name="notes"
+                                    rows="4"
+                                    placeholder="Optional note (Shift+Enter for new line)"
+                                    data-note-editor
+                                >{{ plan.notes }}</textarea>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <button
+                                        class="complete-toggle-btn {% if plan.completed %}is-on{% else %}is-off{% endif %}"
+                                        type="submit"
+                                        name="action"
+                                        value="toggle_complete"
+                                        aria-label="Toggle completion"
+                                        title="Toggle completion"
+                                    >
+                                        <span class="complete-toggle-knob" aria-hidden="true"></span>
+                                    </button>
+                                    <span class="small fw-semibold text-secondary">
+                                        {% if plan.completed %}Yes{% else %}No{% endif %}
+                                    </span>
+                                </div>
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    <button class="btn btn-sm btn-outline-info" type="submit" name="action" value="safety_check">Check</button>
+                                    <button class="btn btn-sm btn-outline-primary" type="submit" name="action" value="update" data-note-save-btn>Save</button>
+                                    <button class="btn btn-sm btn-outline-danger" type="submit" name="action" value="delete">Delete</button>
+                                </div>
+                            </td>
+                        </form>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="card border-0 shadow-sm mt-4">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <h2 class="h6 mb-1">AI Planned Hours Recommendations</h2>
+                    <p class="small text-muted mb-0">Recommendations auto-refresh from latest progress. Generate runs a fresh provider call.</p>
+                    {% if duration_recommendation_source %}
+                        <p class="small text-muted mb-0">Latest source: {{ duration_recommendation_source }}</p>
+                    {% endif %}
+                    {% if duration_recommendation_error %}
+                        <p class="small text-muted mb-0">Fallback note: {{ duration_recommendation_error }}</p>
+                    {% endif %}
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    {% if duration_recommendations %}
+                        <form method="post" class="m-0">
+                            {% csrf_token %}
+                            <button class="btn btn-outline-secondary btn-sm" type="submit" name="action" value="safety_check_apply_all_recommendations">
+                                Check Apply-All Safety
+                            </button>
+                        </form>
+                    {% endif %}
+                    <form method="post" class="m-0">
+                        {% csrf_token %}
+                        <button class="btn btn-outline-primary btn-sm" type="submit" name="action" value="generate_duration_recommendations">
+                            Generate Recommendations
+                        </button>
+                    </form>
+                    {% if duration_recommendations %}
+                        <form method="post" class="m-0">
+                            {% csrf_token %}
+                            <button class="btn btn-primary btn-sm" type="submit" name="action" value="apply_all_duration_recommendations">
+                                Apply All
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
+            </div>
+
+            {% if duration_recommendations %}
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Task</th>
+                                <th>Current Planned</th>
+                                <th>Recommended</th>
+                                <th>Reason</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in duration_recommendations %}
+                                <tr>
+                                    <td>{{ row.plan.title }}</td>
+                                    <td>{{ row.plan.duration|duration_label }}</td>
+                                    <td class="fw-semibold">{{ row.hours|duration_label }}</td>
+                                    <td class="small text-muted">{{ row.reason }}</td>
+                                    <td>
+                                        <form method="post" class="m-0">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="plan_id" value="{{ row.plan.id }}">
+                                            <button class="btn btn-sm btn-outline-success" type="submit" name="action" value="apply_duration_recommendation">
+                                                Apply
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="small text-muted mb-0">No planned-hour changes recommended right now.</p>
+            {% endif %}
+        </div>
+    </div>
+{% else %}
+    <div class="alert alert-info">No tasks for this week yet.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const attachEditorHandlers = (selector) => {
+            const editors = document.querySelectorAll(selector);
+            editors.forEach((editor) => {
+                editor.addEventListener("keydown", (event) => {
+                    if (event.key !== "Enter") {
+                        return;
+                    }
+                    if (event.shiftKey) {
+                        return;
+                    }
+                    event.preventDefault();
+                    const form = editor.closest("form");
+                    if (!form) {
+                        return;
+                    }
+                    const saveButton = form.querySelector("[data-note-save-btn]");
+                    if (saveButton) {
+                        saveButton.click();
+                        return;
+                    }
+                    if (form.requestSubmit) {
+                        form.requestSubmit();
+                    } else {
+                        form.submit();
+                    }
+                });
+            });
+        };
+
+        attachEditorHandlers("[data-note-editor]");
+        attachEditorHandlers("[data-task-editor]");
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,380 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+{% url 'generated_plan' as generated_plan_url %}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-3 gap-2">
+    <h1 class="h3 mb-0">Generated Study Plan</h1>
+    <div class="d-flex flex-wrap gap-2 align-items-start">
+        {% include "planner/_snapshot_history_controls.html" with history_next_url=generated_plan_url %}
+        <form method="post" action="{% url 'delete_timetable' %}" onsubmit="return confirm('Delete this week timetable?');">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm">Delete Timetable</button>
+        </form>
+        <a href="{% url 'export_plan_pdf' %}" class="btn btn-outline-secondary btn-sm">Export PDF</a>
+        <form method="post" action="{% url 'generated_plan' %}" class="m-0" onsubmit="return confirm('Delete current timetable and regenerate a new one for this week?');">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="regenerate_plan">
+            <button type="submit" class="btn btn-outline-primary btn-sm">Regenerate Plan</button>
+        </form>
+    </div>
+</div>
+
+<p class="text-muted">Week: {{ week_start }} to {{ week_end }} | Total Study Time: {{ total_hours|duration_label }}</p>
+<p class="text-muted small">
+    Period length: {{ period_duration_hours|duration_label }} |
+    Configured rest between periods: {{ transition_gap_minutes }} minute{{ transition_gap_minutes|pluralize }} (max 10).
+</p>
+
+{% if burnout.show_warning %}
+    <div class="alert alert-warning">
+        <strong>Warning:</strong> {{ burnout.message }}
+        {% if burnout.risk_days %}
+            <div class="small mt-1">
+                Risk days:
+                {% for day in burnout.risk_days %}
+                    {{ day|date:"D, M j" }}{% if not forloop.last %}, {% endif %}
+                {% endfor %}
+            </div>
+        {% endif %}
+    </div>
+{% endif %}
+
+{% if has_timetable_content %}
+    <input type="hidden" id="drag-editor-csrf" value="{{ csrf_token }}">
+    <div class="table-responsive period-timetable-wrap">
+        <table id="interactive-timetable" class="table table-bordered align-middle period-timetable shadow-sm">
+            <colgroup>
+                <col class="period-col-day">
+                {% for header in period_headers %}
+                    <col class="period-col-slot">
+                {% endfor %}
+            </colgroup>
+            <thead>
+                <tr>
+                    <th class="period-day-header">Day</th>
+                    {% for header in period_headers %}
+                        <th class="period-header-cell">
+                            <div>{{ header.label }}</div>
+                            <small>{{ header.range }}</small>
+                        </th>
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in timetable_rows %}
+                    <tr>
+                        <td
+                            class="plan-day-cell period-drop-target period-day-drop"
+                            data-day-date="{{ row.day_date|date:'Y-m-d' }}"
+                            data-slot-start="0"
+                            data-plan-id=""
+                        >
+                            <strong>{{ row.day_label }}</strong><br>
+                            <small>{{ row.day_date|date:"F j, Y" }}</small><br>
+                            <small class="text-muted">Study: {{ row.day_period_label }}</small>
+                        </td>
+                        {% for cell in row.cells %}
+                            <td
+                                colspan="{{ cell.colspan }}"
+                                data-day-date="{{ row.day_date|date:'Y-m-d' }}"
+                                data-slot-start="{{ cell.slot_start }}"
+                                data-plan-id="{{ cell.plan_id|default:'' }}"
+                                data-drop-allowed="{% if cell.is_busy %}0{% else %}1{% endif %}"
+                                class="period-drop-target
+                                {% if cell.is_gap %}period-gap-cell
+                                {% elif cell.is_busy %}period-busy-cell
+                                {% elif cell.is_break %}period-break-cell
+                                {% elif cell.is_completed %}period-complete-cell
+                                {% elif cell.title %}period-task-cell
+                                {% else %}period-empty-cell{% endif %}"
+                            >
+                                {% if cell.plan_id %}
+                                    <div class="period-task-toolbar">
+                                        <span
+                                            class="period-drag-handle tt-draggable"
+                                            draggable="true"
+                                            data-plan-id="{{ cell.plan_id }}"
+                                            data-slot-start="{{ cell.slot_start }}"
+                                            title="Hold and drag"
+                                        >::</span>
+                                        {% if cell.is_task_start %}
+                                            <button type="button" class="period-delete-btn quick-delete-task" data-plan-id="{{ cell.plan_id }}" title="Delete task">x</button>
+                                        {% endif %}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        class="period-task-detail task-detail-trigger"
+                                        data-task-title="{{ cell.title }}"
+                                        data-task-subject="{{ cell.task_subject }}"
+                                        data-task-date="{{ cell.task_date }}"
+                                        data-task-duration="{{ cell.task_duration|duration_label }}"
+                                        data-task-completed="{% if cell.task_completed %}Yes{% else %}No{% endif %}"
+                                        data-task-notes="{{ cell.task_notes|default:'' }}"
+                                    >
+                                        <span class="period-task-title">{{ cell.title }}</span>
+                                        {% if cell.is_task_start and cell.task_start_time %}
+                                            <small class="period-task-start">Start {{ cell.task_start_time }}</small>
+                                        {% endif %}
+                                        {% if cell.is_task_end and cell.task_end_time %}
+                                            <small class="period-task-end">End {{ cell.task_end_time }}</small>
+                                        {% endif %}
+                                    </button>
+                                {% elif cell.title %}
+                                    <span class="period-busy-title">{{ cell.title }}</span>
+                                    {% if cell.is_event_start and cell.event_start_time %}
+                                        <small class="period-task-start">Start {{ cell.event_start_time }}</small>
+                                    {% endif %}
+                                    {% if cell.is_event_end and cell.event_end_time %}
+                                        <small class="period-task-end">End {{ cell.event_end_time }}</small>
+                                    {% endif %}
+                                {% else %}
+                                    -
+                                {% endif %}
+                            </td>
+                        {% endfor %}
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <p class="small text-muted mt-2 mb-2">
+        Click a study box to view details. Hold the <strong>::</strong> icon and drag to another period box.
+        Drop on another study box to swap both.
+    </p>
+    <div id="task-detail-panel" class="alert alert-secondary d-none">
+        <p class="fw-semibold mb-1" id="task-detail-title"></p>
+        <p class="small mb-1"><strong>Subject:</strong> <span id="task-detail-subject"></span></p>
+        <p class="small mb-1"><strong>Date:</strong> <span id="task-detail-date"></span></p>
+        <p class="small mb-1"><strong>Duration:</strong> <span id="task-detail-duration"></span></p>
+        <p class="small mb-1"><strong>Completed:</strong> <span id="task-detail-completed"></span></p>
+        <p class="small mb-0"><strong>Notes:</strong> <span id="task-detail-notes"></span></p>
+    </div>
+
+    {% if course_tips %}
+        <div class="mt-3 plan-note-block">
+            <p class="mb-2 fw-semibold">Course Study Notes</p>
+            {% for tip in course_tips %}
+                <p class="mb-1 small">{{ tip }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if auto_tune_notes %}
+        <div class="mt-3 plan-note-block">
+            <p class="mb-2 fw-semibold">Adaptive Auto-Tune Signals</p>
+            {% for item in auto_tune_notes %}
+                <p class="mb-1 small">{{ item }}</p>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    {% if recommendations %}
+        <div class="mt-3 plan-note-block">
+            <p class="mb-2 fw-semibold">Recommendations</p>
+            <p class="small text-muted mb-2">Source: {{ recommendation_source }}</p>
+            <p class="small text-muted mb-2">Tap a recommendation to expand details.</p>
+            {% if recommendation_items %}
+                <div class="accordion" id="recommendationAccordion">
+                    {% for item in recommendation_items %}
+                        <div class="accordion-item">
+                            <h2 class="accordion-header" id="heading-{{ item.id }}">
+                                <button class="accordion-button collapsed py-2 small" type="button" data-bs-toggle="collapse" data-bs-target="#collapse-{{ item.id }}" aria-expanded="false" aria-controls="collapse-{{ item.id }}">
+                                    {{ item.title }}
+                                </button>
+                            </h2>
+                            <div id="collapse-{{ item.id }}" class="accordion-collapse collapse" aria-labelledby="heading-{{ item.id }}" data-bs-parent="#recommendationAccordion">
+                                <div class="accordion-body small">
+                                    <p class="mb-2"><strong>Why:</strong> {{ item.summary|default:item.detail }}</p>
+                                    {% if item.signals %}
+                                        <p class="mb-2"><strong>Current signals:</strong> {{ item.signals }}</p>
+                                    {% endif %}
+                                    {% if item.action %}
+                                        <p class="mb-0"><strong>How to apply:</strong> {{ item.action }}</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            {% else %}
+                {% for item in recommendations %}
+                    <p class="mb-1 small">{{ item }}</p>
+                {% endfor %}
+            {% endif %}
+            {% if recommendation_error %}
+                <p class="mb-0 small text-muted">Note: AI fallback used ({{ recommendation_error }}).</p>
+            {% endif %}
+            {% if has_suggested_updates %}
+                <hr class="my-3">
+                <p class="mb-2 small fw-semibold">Suggested Preference Changes</p>
+                {% for row in suggested_update_descriptions %}
+                    <p class="mb-1 small">{{ row }}</p>
+                {% endfor %}
+                <p class="mb-2 small text-muted">Study time periods will not be changed automatically.</p>
+                <form method="post" action="{% url 'apply_recommendations' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-sm btn-primary">Apply Recommendations</button>
+                </form>
+            {% endif %}
+        </div>
+    {% endif %}
+{% else %}
+    <div class="alert alert-info">No plan found for this week. Create one from Study Input.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const moveUrl = "{% url 'move_plan_task' %}";
+        const deleteUrl = "{% url 'quick_delete_plan_task' %}";
+        const csrfToken = document.getElementById('drag-editor-csrf')?.value || "";
+        const draggableHandles = document.querySelectorAll('.tt-draggable');
+        const dropTargets = document.querySelectorAll('#interactive-timetable .period-drop-target');
+        const deleteButtons = document.querySelectorAll('.quick-delete-task');
+        const detailTriggers = document.querySelectorAll('.task-detail-trigger');
+        const detailPanel = document.getElementById('task-detail-panel');
+        let draggingPlanId = null;
+        let draggingSourceSlot = null;
+
+        async function postForm(url, payload) {
+            const body = new URLSearchParams(payload);
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': csrfToken,
+                    'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+                },
+                body: body.toString(),
+            });
+            if (!response.ok) {
+                throw new Error('Request failed');
+            }
+            return response.json();
+        }
+
+        function clearDropHover() {
+            dropTargets.forEach((target) => target.classList.remove('period-drop-hover'));
+        }
+
+        draggableHandles.forEach((handle) => {
+            handle.addEventListener('dragstart', (event) => {
+                draggingPlanId = handle.dataset.planId || null;
+                draggingSourceSlot = handle.dataset.slotStart || null;
+                handle.classList.add('period-drag-active');
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('text/plain', draggingPlanId || '');
+            });
+            handle.addEventListener('dragend', () => {
+                handle.classList.remove('period-drag-active');
+                clearDropHover();
+                draggingPlanId = null;
+                draggingSourceSlot = null;
+            });
+        });
+
+        dropTargets.forEach((target) => {
+            target.addEventListener('dragover', (event) => {
+                if (!draggingPlanId) {
+                    return;
+                }
+                if (target.dataset.dropAllowed === '0') {
+                    return;
+                }
+                event.preventDefault();
+                target.classList.add('period-drop-hover');
+            });
+            target.addEventListener('dragleave', () => {
+                target.classList.remove('period-drop-hover');
+            });
+            target.addEventListener('drop', async (event) => {
+                event.preventDefault();
+                target.classList.remove('period-drop-hover');
+                if (!draggingPlanId) {
+                    return;
+                }
+                if (target.dataset.dropAllowed === '0') {
+                    return;
+                }
+
+                const targetPlanId = target.dataset.planId || '';
+                const targetDate = target.dataset.dayDate || '';
+                const targetSlot = target.dataset.slotStart || '0';
+                if (!targetDate) {
+                    return;
+                }
+                if (targetPlanId && targetPlanId === draggingPlanId) {
+                    return;
+                }
+
+                try {
+                    let data;
+                    if (targetPlanId) {
+                        data = await postForm(moveUrl, {
+                            plan_id: draggingPlanId,
+                            source_slot: draggingSourceSlot || '',
+                            target_plan_id: targetPlanId,
+                            target_slot: targetSlot,
+                            action_mode: 'swap',
+                        });
+                    } else {
+                        data = await postForm(moveUrl, {
+                            plan_id: draggingPlanId,
+                            source_slot: draggingSourceSlot || '',
+                            target_date: targetDate,
+                            target_slot: targetSlot,
+                            action_mode: 'move',
+                        });
+                    }
+                    if (!data.ok) {
+                        alert(data.error || 'Move failed.');
+                        return;
+                    }
+                    window.location.reload();
+                } catch (error) {
+                    alert('Move failed.');
+                }
+            });
+        });
+
+        deleteButtons.forEach((button) => {
+            button.addEventListener('click', async () => {
+                const planId = button.dataset.planId;
+                if (!planId) {
+                    return;
+                }
+                if (!window.confirm('Delete this period?')) {
+                    return;
+                }
+                try {
+                    const data = await postForm(deleteUrl, { plan_id: planId });
+                    if (!data.ok) {
+                        alert(data.error || 'Delete failed.');
+                        return;
+                    }
+                    window.location.reload();
+                } catch (error) {
+                    alert('Delete failed.');
+                }
+            });
+        });
+
+        detailTriggers.forEach((button) => {
+            button.addEventListener('click', () => {
+                if (!detailPanel) {
+                    return;
+                }
+                document.getElementById('task-detail-title').textContent = button.dataset.taskTitle || '-';
+                document.getElementById('task-detail-subject').textContent = button.dataset.taskSubject || '-';
+                document.getElementById('task-detail-date').textContent = button.dataset.taskDate || '-';
+                document.getElementById('task-detail-duration').textContent = button.dataset.taskDuration || '-';
+                document.getElementById('task-detail-completed').textContent = button.dataset.taskCompleted || 'No';
+                document.getElementById('task-detail-notes').textContent = button.dataset.taskNotes || '-';
+                detailPanel.classList.remove('d-none');
+            });
+        });
+    })();
+</script>
+{% endblock %}

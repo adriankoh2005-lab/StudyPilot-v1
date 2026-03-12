@@ -1,0 +1,333 @@
+<div
+    class="snapshot-controls"
+    data-snapshot-controls
+    data-auto-clear-url="{% url 'auto_clear_timetable_history' %}"
+    data-csrf-token="{{ csrf_token }}"
+>
+    <div class="snapshot-action-row">
+        <form method="post" action="{% url 'undo_last_timetable_change' %}" class="m-0">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{{ history_next_url|default:request.path }}">
+            <input type="hidden" name="history_action" value="undo">
+            <button type="submit" class="btn btn-sm snapshot-undo-btn" {% if snapshot_count == 0 %}disabled{% endif %}>
+                Undo Last Change{% if snapshot_count %} ({{ snapshot_count }}){% endif %}
+            </button>
+        </form>
+
+        <details class="snapshot-history-details">
+            <summary class="snapshot-history-toggle">History Details{% if snapshot_count %} ({{ snapshot_count }}){% endif %}</summary>
+            <div class="snapshot-history-panel">
+                {% if snapshot_history %}
+                    <p class="small text-muted mb-2">
+                        Showing latest {{ snapshot_history|length }} entr{{ snapshot_history|length|pluralize:"y,ies" }}.
+                    </p>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-2 snapshot-history-table">
+                            <thead>
+                                <tr>
+                                    <th>Saved At</th>
+                                    <th>Reason</th>
+                                    <th>Data</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in snapshot_history %}
+                                    <tr>
+                                        <td class="small">{{ row.created_at|date:"Y-m-d H:i:s" }}</td>
+                                        <td class="small">{{ row.reason }}</td>
+                                        <td class="small">{{ row.plan_count }} task{{ row.plan_count|pluralize }}, {{ row.busy_count }} busy, {{ row.extra_count }} extra</td>
+                                        <td class="text-end">
+                                            <form method="post" action="{% url 'undo_last_timetable_change' %}" class="d-inline">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="{{ history_next_url|default:request.path }}">
+                                                <input type="hidden" name="history_action" value="delete_snapshot">
+                                                <input type="hidden" name="snapshot_id" value="{{ row.id }}">
+                                                <button class="btn btn-outline-danger btn-sm" type="submit" onclick="return confirm('Delete this history entry?');">
+                                                    Delete
+                                                </button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <form method="post" action="{% url 'undo_last_timetable_change' %}" class="m-0 text-end">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ history_next_url|default:request.path }}">
+                        <input type="hidden" name="history_action" value="clear_history">
+                        <button class="btn btn-outline-danger btn-sm" type="submit" onclick="return confirm('Clear all history entries for this week?');">
+                            Clear This Week History
+                        </button>
+                    </form>
+                {% else %}
+                    <p class="small text-muted mb-0">No history entries saved for this week.</p>
+                {% endif %}
+                {% if total_snapshot_count %}
+                    <form method="post" action="{% url 'undo_last_timetable_change' %}" class="m-0 text-end mt-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{{ history_next_url|default:request.path }}">
+                        <input type="hidden" name="history_action" value="clear_all_history">
+                        <button class="btn btn-danger btn-sm" type="submit" onclick="return confirm('Delete ALL history entries from every week?');">
+                            Delete All History{% if total_snapshot_count > snapshot_count %} ({{ total_snapshot_count }}){% endif %}
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </details>
+    </div>
+</div>
+<script>
+    (function () {
+        const root = document.querySelector("[data-snapshot-controls]");
+        if (!root || root.dataset.bound === "1") {
+            return;
+        }
+        root.dataset.bound = "1";
+
+        const autoClearUrl = root.dataset.autoClearUrl || "";
+        const csrfToken = root.dataset.csrfToken || "";
+        const historyDetails = root.querySelector(".snapshot-history-details");
+        const historySummary = historyDetails ? historyDetails.querySelector("summary") : null;
+        const historyPanel = historyDetails ? historyDetails.querySelector(".snapshot-history-panel") : null;
+        const panelOriginalParent = historyPanel ? historyPanel.parentElement : null;
+        const panelOriginalNext = historyPanel ? historyPanel.nextSibling : null;
+        const tabIdKey = "studypilot:tab-id";
+        const tabMapKey = "studypilot:open-tabs";
+        const navIntentKey = "studypilot:navigation-intent";
+        const heartbeatMs = 15000;
+        const staleMs = 45000;
+        const navIntentTtlMs = 120000;
+        const floatingOffsetPx = 8;
+        const viewportPaddingPx = 10;
+
+        const now = () => Date.now();
+        const readTabMap = () => {
+            try {
+                const raw = localStorage.getItem(tabMapKey);
+                const parsed = raw ? JSON.parse(raw) : {};
+                if (!parsed || typeof parsed !== "object") {
+                    return {};
+                }
+                const cutoff = now() - staleMs;
+                const clean = {};
+                Object.entries(parsed).forEach(([key, value]) => {
+                    const ts = Number(value);
+                    if (Number.isFinite(ts) && ts >= cutoff) {
+                        clean[key] = ts;
+                    }
+                });
+                return clean;
+            } catch (error) {
+                return {};
+            }
+        };
+        const writeTabMap = (map) => {
+            try {
+                localStorage.setItem(tabMapKey, JSON.stringify(map));
+            } catch (error) {
+                // Ignore storage write errors.
+            }
+        };
+
+        let tabId = sessionStorage.getItem(tabIdKey);
+        if (!tabId) {
+            tabId = `tab-${Math.random().toString(36).slice(2)}-${now()}`;
+            sessionStorage.setItem(tabIdKey, tabId);
+        }
+
+        const registerTab = () => {
+            const map = readTabMap();
+            map[tabId] = now();
+            writeTabMap(map);
+        };
+        const unregisterTab = () => {
+            const map = readTabMap();
+            delete map[tabId];
+            writeTabMap(map);
+            return Object.keys(map).length;
+        };
+
+        registerTab();
+        const heartbeatId = window.setInterval(registerTab, heartbeatMs);
+
+        let floatingBound = false;
+        const movePanelToBody = () => {
+            if (!historyPanel || historyPanel.dataset.portalized === "1") {
+                return;
+            }
+            historyPanel.dataset.portalized = "1";
+            historyPanel.classList.add("snapshot-floating");
+            document.body.appendChild(historyPanel);
+        };
+
+        const restorePanelToOrigin = () => {
+            if (!historyPanel || historyPanel.dataset.portalized !== "1") {
+                return;
+            }
+            historyPanel.classList.remove("snapshot-floating");
+            historyPanel.style.left = "";
+            historyPanel.style.top = "";
+            if (panelOriginalParent) {
+                if (panelOriginalNext && panelOriginalNext.parentNode === panelOriginalParent) {
+                    panelOriginalParent.insertBefore(historyPanel, panelOriginalNext);
+                } else {
+                    panelOriginalParent.appendChild(historyPanel);
+                }
+            }
+            historyPanel.dataset.portalized = "0";
+        };
+
+        const positionHistoryPanel = () => {
+            if (!historyDetails || !historyPanel || !historySummary || !historyDetails.open) {
+                return;
+            }
+            const anchorRect = historySummary.getBoundingClientRect();
+            const panelRect = historyPanel.getBoundingClientRect();
+            const panelWidth = panelRect.width || Math.min(window.innerWidth - (viewportPaddingPx * 2), 576);
+            const panelHeight = panelRect.height || 320;
+
+            let left = anchorRect.right - panelWidth;
+            left = Math.max(
+                viewportPaddingPx,
+                Math.min(left, window.innerWidth - panelWidth - viewportPaddingPx),
+            );
+
+            let top = anchorRect.bottom + floatingOffsetPx;
+            const maxTop = window.innerHeight - panelHeight - viewportPaddingPx;
+            if (top > maxTop) {
+                top = Math.max(viewportPaddingPx, maxTop);
+            }
+
+            historyPanel.style.left = `${Math.round(left)}px`;
+            historyPanel.style.top = `${Math.round(top)}px`;
+        };
+
+        const onOutsidePointerDown = (event) => {
+            if (!historyDetails || !historyDetails.open) {
+                return;
+            }
+            const target = event.target;
+            if (
+                target instanceof Node
+                && (historyDetails.contains(target) || (historyPanel && historyPanel.contains(target)))
+            ) {
+                return;
+            }
+            historyDetails.open = false;
+        };
+
+        const onEscapeClose = (event) => {
+            if (event.key !== "Escape" || !historyDetails || !historyDetails.open) {
+                return;
+            }
+            historyDetails.open = false;
+        };
+
+        const bindFloatingPanel = () => {
+            if (floatingBound || !historyDetails || !historyPanel || !historySummary) {
+                return;
+            }
+            floatingBound = true;
+            movePanelToBody();
+            window.addEventListener("resize", positionHistoryPanel);
+            window.addEventListener("scroll", positionHistoryPanel, true);
+            document.addEventListener("pointerdown", onOutsidePointerDown, true);
+            document.addEventListener("keydown", onEscapeClose, true);
+            window.requestAnimationFrame(positionHistoryPanel);
+            window.setTimeout(positionHistoryPanel, 0);
+        };
+
+        const unbindFloatingPanel = () => {
+            if (!floatingBound) {
+                return;
+            }
+            floatingBound = false;
+            window.removeEventListener("resize", positionHistoryPanel);
+            window.removeEventListener("scroll", positionHistoryPanel, true);
+            document.removeEventListener("pointerdown", onOutsidePointerDown, true);
+            document.removeEventListener("keydown", onEscapeClose, true);
+            restorePanelToOrigin();
+        };
+
+        if (historyDetails && historyPanel && historySummary) {
+            historyDetails.addEventListener("toggle", () => {
+                if (historyDetails.open) {
+                    bindFloatingPanel();
+                    return;
+                }
+                unbindFloatingPanel();
+            });
+        }
+
+        const markNavigationIntent = () => {
+            try {
+                sessionStorage.setItem(navIntentKey, String(now()));
+            } catch (error) {
+                // Ignore storage write errors.
+            }
+        };
+
+        document.addEventListener(
+            "click",
+            (event) => {
+                const link = event.target.closest("a[href]");
+                if (!link) {
+                    return;
+                }
+                const href = link.getAttribute("href") || "";
+                if (!href || href.startsWith("#") || link.target === "_blank" || link.hasAttribute("download")) {
+                    return;
+                }
+                markNavigationIntent();
+            },
+            true
+        );
+        document.addEventListener("submit", markNavigationIntent, true);
+        window.addEventListener("popstate", markNavigationIntent, true);
+        window.addEventListener("hashchange", markNavigationIntent, true);
+        document.addEventListener(
+            "keydown",
+            (event) => {
+                const key = String(event.key || "").toLowerCase();
+                if (key === "f5" || ((event.ctrlKey || event.metaKey) && key === "r")) {
+                    markNavigationIntent();
+                }
+            },
+            true
+        );
+
+        const hasRecentNavigationIntent = () => {
+            const ts = Number(sessionStorage.getItem(navIntentKey) || "0");
+            return Number.isFinite(ts) && now() - ts < navIntentTtlMs;
+        };
+
+        window.addEventListener("pageshow", () => {
+            try {
+                sessionStorage.removeItem(navIntentKey);
+            } catch (error) {
+                // Ignore storage remove errors.
+            }
+        });
+
+        window.addEventListener("beforeunload", () => {
+            window.clearInterval(heartbeatId);
+            unbindFloatingPanel();
+            const remainingTabs = unregisterTab();
+            if (hasRecentNavigationIntent() || remainingTabs > 0) {
+                return;
+            }
+            if (!autoClearUrl || !navigator.sendBeacon) {
+                return;
+            }
+            try {
+                const payload = new FormData();
+                payload.append("csrfmiddlewaretoken", csrfToken);
+                navigator.sendBeacon(autoClearUrl, payload);
+            } catch (error) {
+                // Best-effort cleanup only.
+            }
+        });
+    })();
+</script>

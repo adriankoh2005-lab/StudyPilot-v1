@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <div>
+        <h1 class="h3 mb-1">Insights</h1>
+        <p class="text-muted mb-0">Single-page snapshot for progress, subject risk, and workload balance.</p>
+    </div>
+    <form method="get" class="d-flex flex-wrap align-items-center gap-2">
+        <label for="weeks" class="form-label mb-0 text-muted">Weeks</label>
+        <select id="weeks" name="weeks" class="form-select form-select-sm">
+            <option value="4" {% if selected_weeks == 4 %}selected{% endif %}>4</option>
+            <option value="8" {% if selected_weeks == 8 %}selected{% endif %}>8</option>
+            <option value="12" {% if selected_weeks == 12 %}selected{% endif %}>12</option>
+            <option value="20" {% if selected_weeks == 20 %}selected{% endif %}>20</option>
+            <option value="26" {% if selected_weeks == 26 %}selected{% endif %}>26</option>
+        </select>
+        <label for="days" class="form-label mb-0 text-muted">Forecast days</label>
+        <select id="days" name="days" class="form-select form-select-sm">
+            <option value="7" {% if selected_days == 7 %}selected{% endif %}>7</option>
+            <option value="10" {% if selected_days == 10 %}selected{% endif %}>10</option>
+            <option value="14" {% if selected_days == 14 %}selected{% endif %}>14</option>
+            <option value="21" {% if selected_days == 21 %}selected{% endif %}>21</option>
+            <option value="30" {% if selected_days == 30 %}selected{% endif %}>30</option>
+        </select>
+        <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+    </form>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Completion</h2>
+                <p class="display-6 mb-0">{{ overall_completion_rate }}%</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Adherence</h2>
+                <p class="display-6 mb-0">{{ overall_adherence_rate }}%</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">High Risk Subjects</h2>
+                <p class="display-6 mb-0">{{ high_risk_count }}/{{ subject_count }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Overloaded Days</h2>
+                <p class="display-6 mb-0">{{ overloaded_days }}</p>
+                <p class="small text-muted mb-0">{{ open_capacity_days }} open-capacity day{{ open_capacity_days|pluralize }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-2">Progress Pulse</h2>
+                <p class="small text-muted mb-2">{{ range_start|date:"M j, Y" }} - {{ range_end|date:"M j, Y" }}</p>
+                <p class="small mb-3">{{ total_actual_hours|duration_label }} actual / {{ total_planned_hours|duration_label }} planned</p>
+                {% if weekly_rows %}
+                    <ul class="list-group list-group-flush">
+                        {% for row in weekly_rows %}
+                            <li class="list-group-item px-0 py-2">
+                                <div class="d-flex justify-content-between">
+                                    <span class="small fw-semibold">{{ row.week_start|date:"M j" }} - {{ row.week_end|date:"M j" }}</span>
+                                    <span class="small text-muted">{{ row.completed_count }}/{{ row.task_count }}</span>
+                                </div>
+                                <div class="small text-muted">Completion {{ row.completion_rate }}% | Adherence {{ row.adherence_rate }}%</div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0">No progress data yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-2">Subject Watchlist</h2>
+                {% if subject_rows %}
+                    <ul class="list-group list-group-flush">
+                        {% for row in subject_rows %}
+                            <li class="list-group-item px-0 py-2">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-semibold">{{ row.subject.name }}</span>
+                                    {% if row.risk_level == "Overdue" %}
+                                        <span class="badge text-bg-danger">Overdue</span>
+                                    {% elif row.risk_level == "High" %}
+                                        <span class="badge text-bg-danger">High</span>
+                                    {% elif row.risk_level == "Medium" %}
+                                        <span class="badge text-bg-warning">Medium</span>
+                                    {% else %}
+                                        <span class="badge text-bg-success">Low</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted">
+                                    {{ row.completion_rate }}% complete{% if row.nearest_deadline %} | due {{ row.nearest_deadline|date:"M j" }}{% endif %}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0">No subjects yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-2">Capacity Lookout</h2>
+                <p class="small text-muted mb-2">{{ forecast_range_start|date:"M j" }} - {{ forecast_range_end|date:"M j" }}</p>
+                {% if forecast_rows %}
+                    <ul class="list-group list-group-flush">
+                        {% for row in forecast_rows %}
+                            <li class="list-group-item px-0 py-2">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="fw-semibold small">{{ row.date|date:"D, M j" }}</span>
+                                    {% if row.status == "Overbooked" %}
+                                        <span class="badge text-bg-danger">Overbooked</span>
+                                    {% elif row.status == "No Capacity" %}
+                                        <span class="badge text-bg-secondary">No Capacity</span>
+                                    {% elif row.status == "Open Capacity" %}
+                                        <span class="badge text-bg-info">Open</span>
+                                    {% else %}
+                                        <span class="badge text-bg-success">Balanced</span>
+                                    {% endif %}
+                                </div>
+                                <div class="small text-muted">{{ row.planned_hours|duration_label }} planned / {{ row.capacity_hours|duration_label }} capacity</div>
+                                <div class="d-flex align-items-center gap-2 mt-1">
+                                    <div class="progress" style="width: 4.5rem; height: 0.55rem;" role="progressbar" aria-label="Daily utilization">
+                                        <div
+                                            class="progress-bar {% if row.utilization_pct > 100 %}bg-danger{% elif row.utilization_pct > 80 %}bg-warning{% else %}bg-primary{% endif %}"
+                                            style="width: {% if row.utilization_pct > 100 %}100{% else %}{{ row.utilization_pct }}{% endif %}%"
+                                        ></div>
+                                    </div>
+                                    <span class="small fw-semibold text-body-emphasis">{{ row.utilization_pct }}%</span>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-muted mb-0">No forecast rows available.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

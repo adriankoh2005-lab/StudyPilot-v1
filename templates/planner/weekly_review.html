@@ -1,0 +1,359 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+{% include "planner/_performance_tabs.html" %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Weekly Review</h1>
+    <a href="{% url 'edit_schedule' %}" class="btn btn-outline-primary btn-sm">Open Edit Schedule</a>
+</div>
+<p class="text-muted">Week: {{ week_start }} to {{ week_end }}</p>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="small text-muted mb-1">Completion</p>
+                <p class="h4 mb-0">{{ completion_rate }}%</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="small text-muted mb-1">Adherence</p>
+                <p class="h4 mb-0">{{ adherence_rate }}%</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="small text-muted mb-1">Planned vs Actual</p>
+                <p class="mb-0">{{ planned_hours|duration_label }} / {{ actual_hours|duration_label }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <p class="small text-muted mb-1">Overdue Tasks</p>
+                <p class="h4 mb-0">{{ overdue_count }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-3">This Week vs Last Week: Completion & Adherence</h2>
+                <canvas id="weeklyReviewCompletionChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-3">This Week vs Last Week: Planned & Actual Hours</h2>
+                <canvas id="weeklyReviewHoursChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+            <h2 class="h6 mb-0">AI Coaching Report</h2>
+            <span class="small text-muted">Source: {{ coaching_source }}</span>
+        </div>
+        {% if coaching_error %}
+            <p class="small text-muted mb-2">Fallback note: {{ coaching_error }}</p>
+        {% endif %}
+        {% if coaching_items %}
+            <div class="accordion" id="coachingAccordion">
+                {% for item in coaching_items %}
+                    <div class="accordion-item">
+                        <h2 class="accordion-header" id="coach-{{ item.id }}">
+                            <button class="accordion-button collapsed py-2 small" type="button" data-bs-toggle="collapse" data-bs-target="#coach-collapse-{{ item.id }}" aria-expanded="false" aria-controls="coach-collapse-{{ item.id }}">
+                                {{ item.title }}
+                            </button>
+                        </h2>
+                        <div id="coach-collapse-{{ item.id }}" class="accordion-collapse collapse" aria-labelledby="coach-{{ item.id }}" data-bs-parent="#coachingAccordion">
+                            <div class="accordion-body small">{{ item.detail }}</div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="small text-muted mb-0">No coaching suggestions right now.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Subject Performance</h2>
+                {% if subject_summary_rows %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Subject</th>
+                                    <th>Difficulty</th>
+                                    <th>Tasks</th>
+                                    <th>Done</th>
+                                    <th>Planned</th>
+                                    <th>Actual</th>
+                                    <th>Completion</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in subject_summary_rows %}
+                                    <tr>
+                                        <td>{{ row.subject_name }}</td>
+                                        <td>{{ row.difficulty }}</td>
+                                        <td>{{ row.task_count }}</td>
+                                        <td>{{ row.completed_count }}</td>
+                                        <td>{{ row.planned_hours|duration_label }}</td>
+                                        <td>{{ row.actual_hours|duration_label }}</td>
+                                        <td>{{ row.completion_rate|floatformat:1 }}%</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="small text-muted mb-0">No study rows this week yet.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Next-Week Suggested Hours by Subject</h2>
+                {% if subject_recommendations %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Subject</th>
+                                    <th>Current</th>
+                                    <th>Suggested</th>
+                                    <th>Reason</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in subject_recommendations %}
+                                    <tr>
+                                        <td>{{ row.subject_name }}</td>
+                                        <td>{{ row.current_hours|duration_label }}</td>
+                                        <td class="fw-semibold">{{ row.recommended_hours|duration_label }}</td>
+                                        <td class="small text-muted">{{ row.reason }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="small text-muted mb-0">No subject-level suggestion available yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Syllabus Topic Progress</h2>
+                <p class="small text-muted mb-2">
+                    Overall: {{ topic_overall.progress_pct|floatformat:1 }}%
+                    ({{ topic_overall.completed_hours|duration_label }} / {{ topic_overall.target_hours|duration_label }})
+                </p>
+                {% if topic_subject_rows %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Subject</th>
+                                    <th>Topics</th>
+                                    <th>Done</th>
+                                    <th>Progress</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in topic_subject_rows %}
+                                    <tr>
+                                        <td>{{ row.subject_name }}</td>
+                                        <td>{{ row.topic_count }}</td>
+                                        <td>{{ row.done_count }}</td>
+                                        <td>{{ row.progress_pct|floatformat:1 }}%</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="small text-muted mb-0">No topics yet. Add topics in Study Input.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Priority Topics to Strengthen</h2>
+                {% if weak_topics %}
+                    <ul class="small mb-0">
+                        {% for topic in weak_topics %}
+                            <li>{{ topic.subject_name }} - {{ topic.title }} ({{ topic.progress_pct|floatformat:1 }}%, confidence {{ topic.confidence_level }}/5)</li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="small text-muted mb-0">No weak topics detected.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 mb-3">8-Week Trend Snapshot</h2>
+                {% if trend_rows %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Week</th>
+                                    <th>Completion</th>
+                                    <th>Adherence</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in trend_rows %}
+                                    <tr>
+                                        <td>{{ row.week_start }} - {{ row.week_end }}</td>
+                                        <td>{{ row.completion_rate|floatformat:1 }}%</td>
+                                        <td>{{ row.adherence_rate|floatformat:1 }}%</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="small text-muted mb-0">Not enough history yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    (function () {
+        const labels = {{ weekly_chart_labels|safe }};
+        const completionValues = {{ weekly_chart_completion_values|safe }};
+        const adherenceValues = {{ weekly_chart_adherence_values|safe }};
+        const plannedValues = {{ weekly_chart_planned_values|safe }};
+        const actualValues = {{ weekly_chart_actual_values|safe }};
+        const formatDurationFromHours = (hoursValue) => {
+            const value = Number(hoursValue);
+            if (!Number.isFinite(value)) {
+                return "0 minutes";
+            }
+            const totalMinutes = Math.max(0, Math.round(value * 60));
+            const wholeHours = Math.floor(totalMinutes / 60);
+            const minutes = totalMinutes % 60;
+            if (wholeHours === 0) {
+                return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+            }
+            if (minutes === 0) {
+                return `${wholeHours} hour${wholeHours === 1 ? "" : "s"}`;
+            }
+            return `${wholeHours} hour${wholeHours === 1 ? "" : "s"} ${minutes} minute${minutes === 1 ? "" : "s"}`;
+        };
+
+        const completionCanvas = document.getElementById("weeklyReviewCompletionChart");
+        const hoursCanvas = document.getElementById("weeklyReviewHoursChart");
+        if (!completionCanvas || !hoursCanvas) {
+            return;
+        }
+
+        new Chart(completionCanvas, {
+            type: "line",
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: "Completion %",
+                        data: completionValues,
+                        borderColor: "#1f4f7f",
+                        backgroundColor: "rgba(31, 79, 127, 0.14)",
+                        fill: true,
+                        tension: 0.2,
+                    },
+                    {
+                        label: "Adherence %",
+                        data: adherenceValues,
+                        borderColor: "#2f98a2",
+                        backgroundColor: "rgba(47, 152, 162, 0.10)",
+                        fill: false,
+                        tension: 0.2,
+                    },
+                ],
+            },
+            options: {
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        suggestedMax: 100,
+                    },
+                },
+            },
+        });
+
+        new Chart(hoursCanvas, {
+            type: "bar",
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: "Planned Time",
+                        data: plannedValues,
+                        backgroundColor: "#1f4f7f",
+                    },
+                    {
+                        label: "Actual Time",
+                        data: actualValues,
+                        backgroundColor: "#2f98a2",
+                    },
+                ],
+            },
+            options: {
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => {
+                                const label = context.dataset.label || "Time";
+                                return `${label}: ${formatDurationFromHours(context.parsed.y)}`;
+                            },
+                        },
+                    },
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        ticks: {
+                            callback: (value) => formatDurationFromHours(value),
+                        },
+                    },
+                },
+            },
+        });
+    })();
+</script>
+{% endblock %}

@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Settings</h1>
+        <p class="text-muted mb-0">Manage account details, planner defaults, and integration utilities.</p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="settings-edit-control">
+            <span id="settings-edit-state" class="small fw-semibold text-muted">Edit mode: Off</span>
+            <label class="settings-edit-switch" for="settings-edit-toggle">
+                <input id="settings-edit-toggle" type="checkbox" role="switch" aria-label="Toggle settings edit mode">
+                <span class="settings-edit-switch-track" aria-hidden="true"></span>
+            </label>
+            <button id="settings-edit-save-btn" class="btn btn-primary btn-sm" type="button" hidden disabled>Saved</button>
+        </div>
+        <a href="{% url 'help' %}" class="btn btn-outline-secondary btn-sm">Open Help</a>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Account</h2>
+                <form method="post" data-edit-form="account" data-draft-key="settings_account">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_account">
+                    <fieldset data-edit-fieldset disabled>
+                        <div class="mb-3">
+                            <label class="form-label" for="{{ account_form.username.id_for_label }}">Username</label>
+                            {{ account_form.username }}
+                            {{ account_form.username.errors }}
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label" for="{{ account_form.email.id_for_label }}">Email</label>
+                            {{ account_form.email }}
+                            {{ account_form.email.errors }}
+                        </div>
+                    </fieldset>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a href="{% url 'password_change' %}" class="btn btn-outline-primary">Change Password</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Maintenance</h2>
+                <p class="small text-muted mb-3">Apply retention rules immediately to clean old logs and notifications.</p>
+                <form method="post" class="m-0">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="run_cleanup_now">
+                    <button class="btn btn-outline-secondary" type="submit">Run Cleanup Now</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Planner Defaults</h2>
+                <form method="post" class="settings-preference-form" data-edit-form="preferences" data-draft-key="settings_preferences">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save_preferences">
+
+                    <fieldset data-edit-fieldset disabled>
+                        <section class="settings-block mb-3">
+                            <h3 class="settings-block-title">Study Profile</h3>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.education_level.id_for_label }}">Education level</label>
+                                    {{ preference_form.education_level }}
+                                    {{ preference_form.education_level.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.preferred_study_time.id_for_label }}">Preferred study time</label>
+                                    {{ preference_form.preferred_study_time }}
+                                    {{ preference_form.preferred_study_time.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.hours_available_per_day.id_for_label }}">Hours available per day</label>
+                                    {{ preference_form.hours_available_per_day }}
+                                    {{ preference_form.hours_available_per_day.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.study_days_per_week.id_for_label }}">Study days per week</label>
+                                    {{ preference_form.study_days_per_week }}
+                                    {{ preference_form.study_days_per_week.errors }}
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="settings-block mb-3">
+                            <h3 class="settings-block-title">Schedule Behavior</h3>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.preferred_start_time.id_for_label }}">Preferred start time</label>
+                                    {{ preference_form.preferred_start_time }}
+                                    {{ preference_form.preferred_start_time.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.period_duration_minutes.id_for_label }}">Study period length</label>
+                                    {{ preference_form.period_duration_minutes }}
+                                    {% if preference_form.period_duration_minutes.help_text %}<p class="form-text settings-help-text">{{ preference_form.period_duration_minutes.help_text }}</p>{% endif %}
+                                    {{ preference_form.period_duration_minutes.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.transition_gap_minutes.id_for_label }}">Rest between periods (minutes)</label>
+                                    {{ preference_form.transition_gap_minutes }}
+                                    {% if preference_form.transition_gap_minutes.help_text %}<p class="form-text settings-help-text">{{ preference_form.transition_gap_minutes.help_text }}</p>{% endif %}
+                                    {{ preference_form.transition_gap_minutes.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.reminder_lead_days.id_for_label }}">Reminder lead days</label>
+                                    {{ preference_form.reminder_lead_days }}
+                                    {{ preference_form.reminder_lead_days.errors }}
+                                </div>
+                            </div>
+                        </section>
+
+                        <section class="settings-block mb-3">
+                            <h3 class="settings-block-title">AI and Retention</h3>
+                            <div class="row g-3">
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.focus_log_retention_days.id_for_label }}">Focus log retention (days)</label>
+                                    {{ preference_form.focus_log_retention_days }}
+                                    {{ preference_form.focus_log_retention_days.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.notification_retention_days.id_for_label }}">Notification retention (days)</label>
+                                    {{ preference_form.notification_retention_days }}
+                                    {{ preference_form.notification_retention_days.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.ai_provider.id_for_label }}">AI provider</label>
+                                    {{ preference_form.ai_provider }}
+                                    {{ preference_form.ai_provider.errors }}
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="settings-label" for="{{ preference_form.adaptive_autotune_strength.id_for_label }}">Adaptive auto-tune strength</label>
+                                    {{ preference_form.adaptive_autotune_strength }}
+                                    {% if preference_form.adaptive_autotune_strength.help_text %}<p class="form-text settings-help-text">{{ preference_form.adaptive_autotune_strength.help_text }}</p>{% endif %}
+                                    {{ preference_form.adaptive_autotune_strength.errors }}
+                                </div>
+                            </div>
+                        </section>
+
+                        <div class="settings-switch-grid mt-2">
+                            <label class="settings-switch-card" for="{{ preference_form.ai_assist_enabled.id_for_label }}">
+                                {{ preference_form.ai_assist_enabled }}
+                                <span>Enable AI assist</span>
+                            </label>
+                            <label class="settings-switch-card" for="{{ preference_form.enable_spaced_revision.id_for_label }}">
+                                {{ preference_form.enable_spaced_revision }}
+                                <span>Enable spaced revision</span>
+                            </label>
+                            <label class="settings-switch-card" for="{{ preference_form.adaptive_autotune_enabled.id_for_label }}">
+                                {{ preference_form.adaptive_autotune_enabled }}
+                                <span>Enable adaptive auto-tune</span>
+                            </label>
+                        </div>
+                        <div class="small text-danger mt-1">
+                            {{ preference_form.ai_assist_enabled.errors }}
+                            {{ preference_form.enable_spaced_revision.errors }}
+                            {{ preference_form.adaptive_autotune_enabled.errors }}
+                        </div>
+                    </fieldset>
+
+                    <div class="d-flex flex-wrap gap-2 mt-4 pt-2 border-top">
+                        <a href="{% url 'study_input' %}" class="btn btn-outline-primary">Open Study Input</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const editToggle = document.getElementById("settings-edit-toggle");
+        const editState = document.getElementById("settings-edit-state");
+        const globalSaveBtn = document.getElementById("settings-edit-save-btn");
+        const editableForms = Array.from(document.querySelectorAll("form[data-edit-form]")).filter((form) => {
+            const actionField = form.querySelector('input[name="action"]');
+            return actionField && ["save_account", "save_preferences"].includes(actionField.value);
+        });
+        if (!editToggle || !editState || !globalSaveBtn || !editableForms.length) {
+            return;
+        }
+
+        let isEditMode = false;
+
+        const getSignature = (form) => {
+            const controls = form.querySelectorAll("[data-edit-fieldset] input[name], [data-edit-fieldset] select[name], [data-edit-fieldset] textarea[name]");
+            const parts = [];
+            controls.forEach((control) => {
+                const type = (control.type || "").toLowerCase();
+                if (type === "hidden" || type === "submit" || type === "button" || type === "reset") {
+                    return;
+                }
+                if (type === "checkbox" || type === "radio") {
+                    parts.push(`${control.name}=${control.checked ? "1" : "0"}`);
+                    return;
+                }
+                parts.push(`${control.name}=${control.value}`);
+            });
+            return parts.sort().join("&");
+        };
+
+        const syncFormState = (form) => {
+            const fieldset = form.querySelector("[data-edit-fieldset]");
+            if (!fieldset) {
+                return;
+            }
+
+            fieldset.disabled = !isEditMode;
+            const baseline = form.dataset.initialSignature || "";
+            const dirty = getSignature(form) !== baseline;
+            form.dataset.isDirty = dirty ? "1" : "0";
+        };
+
+        const syncGlobalSaveState = () => {
+            if (!isEditMode) {
+                globalSaveBtn.hidden = true;
+                globalSaveBtn.disabled = true;
+                globalSaveBtn.textContent = "Saved";
+                return;
+            }
+            globalSaveBtn.hidden = false;
+            const hasDirtyForm = editableForms.some((form) => form.dataset.isDirty === "1");
+            globalSaveBtn.disabled = !hasDirtyForm;
+            globalSaveBtn.textContent = hasDirtyForm ? "Save" : "Saved";
+        };
+
+        const setEditMode = (enabled, discardChanges) => {
+            isEditMode = enabled;
+            if (!enabled && discardChanges) {
+                editableForms.forEach((form) => form.reset());
+            }
+            editableForms.forEach((form) => syncFormState(form));
+            syncGlobalSaveState();
+            editToggle.checked = enabled;
+            editState.textContent = `Edit mode: ${enabled ? "On" : "Off"}`;
+        };
+
+        const saveDirtyForms = async () => {
+            const dirtyForms = editableForms.filter((form) => form.dataset.isDirty === "1");
+            if (!isEditMode || !dirtyForms.length) {
+                syncGlobalSaveState();
+                return;
+            }
+
+            globalSaveBtn.disabled = true;
+            globalSaveBtn.textContent = "Saving...";
+
+            for (const form of dirtyForms) {
+                const response = await fetch(form.action || window.location.href, {
+                    method: "POST",
+                    credentials: "same-origin",
+                    body: new FormData(form),
+                    headers: { "X-Requested-With": "XMLHttpRequest" },
+                });
+
+                if (!response.ok) {
+                    window.location.reload();
+                    return;
+                }
+
+                if (!response.redirected) {
+                    const html = await response.text();
+                    document.open();
+                    document.write(html);
+                    document.close();
+                    return;
+                }
+            }
+
+            window.location.reload();
+        };
+
+        editableForms.forEach((form) => {
+            form.dataset.initialSignature = getSignature(form);
+
+            form.addEventListener("input", () => {
+                if (isEditMode) {
+                    syncFormState(form);
+                    syncGlobalSaveState();
+                }
+            });
+            form.addEventListener("change", () => {
+                if (isEditMode) {
+                    syncFormState(form);
+                    syncGlobalSaveState();
+                }
+            });
+
+            form.addEventListener("submit", (event) => {
+                const dirty = getSignature(form) !== (form.dataset.initialSignature || "");
+                if (!isEditMode || !dirty) {
+                    event.preventDefault();
+                }
+            });
+        });
+
+        editToggle.addEventListener("change", () => {
+            setEditMode(editToggle.checked, !editToggle.checked);
+        });
+        globalSaveBtn.addEventListener("click", () => {
+            saveDirtyForms().catch(() => window.location.reload());
+        });
+
+        const hasServerErrors = document.querySelector(".settings-preference-form .errorlist, [data-edit-form] .errorlist");
+        setEditMode(Boolean(hasServerErrors), false);
+    })();
+</script>
+{% endblock %}

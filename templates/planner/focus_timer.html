@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Focus Timer</h1>
+    <a href="{% url 'edit_schedule' %}" class="btn btn-outline-primary btn-sm">Open Schedule</a>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Start Session</h2>
+                <form id="timer-form" onsubmit="return false;">
+                    <div class="mb-3">
+                        <label class="form-label">Task (optional)</label>
+                        <select id="task-select" class="form-select">
+                            <option value="">General Focus Session</option>
+                            {% for task in tasks %}
+                                <option value="{{ task.id }}">{{ task.date }} - {{ task.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Total Duration</label>
+                        <select id="minutes-select" class="form-select">
+                            <option value="15">15 minutes</option>
+                            <option value="25" selected>25 minutes</option>
+                            <option value="45">45 minutes</option>
+                            <option value="60">60 minutes</option>
+                            <option value="90">90 minutes</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                    <div class="mb-3 d-none" id="custom-minutes-wrap">
+                        <label class="form-label">Custom Total Minutes</label>
+                        <input id="custom-minutes-input" type="number" min="1" max="240" step="1" class="form-control" value="30">
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="mark-complete-check">
+                        <label class="form-check-label" for="mark-complete-check">
+                            Mark linked task as complete when timer ends
+                        </label>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" id="start-btn" class="btn btn-success">Start Focus</button>
+                        <button type="button" id="stop-btn" class="btn btn-outline-danger" disabled>Stop + Log</button>
+                    </div>
+                </form>
+
+                    <div class="mt-4 text-center">
+                        <p class="text-muted mb-1">Time Remaining</p>
+                        <p id="timer-display" class="display-4 mb-0">25:00</p>
+                        <p id="timer-status" class="small text-muted mt-2 mb-0">Ready</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Recent Focus Sessions</h2>
+                <p class="small text-muted">Logs older than {{ focus_log_retention_days }} day{{ focus_log_retention_days|pluralize }} are auto-deleted.</p>
+                {% if recent_sessions %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Started</th>
+                                    <th>Task</th>
+                                    <th>Used / Total</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for session in recent_sessions %}
+                                    <tr>
+                                        <td>{{ session.started_at|date:"M j, H:i" }}</td>
+                                        <td>{{ session.study_plan.title|default:"General Focus Session" }}</td>
+                                        <td>{{ session.used_minutes }}/{{ session.total_minutes }} min</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-muted mb-0">No sessions logged yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<form id="log-form" method="post" class="d-none">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="log_session">
+    <input type="hidden" id="log-plan-id" name="plan_id">
+    <input type="hidden" id="log-total-minutes" name="total_minutes">
+    <input type="hidden" id="log-used-minutes" name="used_minutes">
+    <input type="hidden" id="log-mark-complete" name="mark_complete" value="0">
+    <input type="hidden" id="log-started-at" name="started_at">
+    <input type="hidden" name="session_note" value="">
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const display = document.getElementById('timer-display');
+    const statusLabel = document.getElementById('timer-status');
+    const startBtn = document.getElementById('start-btn');
+    const stopBtn = document.getElementById('stop-btn');
+    const minutesSelect = document.getElementById('minutes-select');
+    const customMinutesWrap = document.getElementById('custom-minutes-wrap');
+    const customMinutesInput = document.getElementById('custom-minutes-input');
+    const taskSelect = document.getElementById('task-select');
+    const markCompleteCheck = document.getElementById('mark-complete-check');
+    const logForm = document.getElementById('log-form');
+
+    let timerId = null;
+    let remainingSeconds = 0;
+    let selectedTotalMinutes = 25;
+    let startedAtIso = null;
+
+    function renderTime(seconds) {
+        const mins = Math.floor(seconds / 60);
+        const secs = seconds % 60;
+        display.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    function resetUi() {
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+        minutesSelect.disabled = false;
+        customMinutesInput.disabled = false;
+        taskSelect.disabled = false;
+        markCompleteCheck.disabled = false;
+    }
+
+    function resolveTotalMinutes() {
+        if (minutesSelect.value === 'custom') {
+            const value = parseInt(customMinutesInput.value, 10);
+            if (Number.isNaN(value) || value < 1 || value > 240) {
+                return null;
+            }
+            return value;
+        }
+        return parseInt(minutesSelect.value, 10);
+    }
+
+    function startTimer() {
+        const resolved = resolveTotalMinutes();
+        if (!resolved) {
+            statusLabel.textContent = 'Custom total must be between 1 and 240 minutes.';
+            return;
+        }
+        selectedTotalMinutes = resolved;
+        remainingSeconds = selectedTotalMinutes * 60;
+        startedAtIso = new Date().toISOString();
+        renderTime(remainingSeconds);
+        statusLabel.textContent = 'Focusing...';
+
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        minutesSelect.disabled = true;
+        customMinutesInput.disabled = true;
+        taskSelect.disabled = true;
+        markCompleteCheck.disabled = true;
+
+        timerId = window.setInterval(() => {
+            remainingSeconds -= 1;
+            if (remainingSeconds <= 0) {
+                window.clearInterval(timerId);
+                timerId = null;
+                renderTime(0);
+                statusLabel.textContent = 'Session complete. Logging now...';
+                submitLog(selectedTotalMinutes);
+                return;
+            }
+            renderTime(remainingSeconds);
+        }, 1000);
+    }
+
+    function submitLog(usedMinutes) {
+        document.getElementById('log-plan-id').value = taskSelect.value;
+        document.getElementById('log-total-minutes').value = String(selectedTotalMinutes);
+        document.getElementById('log-used-minutes').value = String(usedMinutes);
+        document.getElementById('log-mark-complete').value = markCompleteCheck.checked ? '1' : '0';
+        document.getElementById('log-started-at').value = startedAtIso || '';
+        logForm.submit();
+    }
+
+    startBtn.addEventListener('click', startTimer);
+    stopBtn.addEventListener('click', () => {
+        if (timerId) {
+            window.clearInterval(timerId);
+            timerId = null;
+        }
+        statusLabel.textContent = 'Session stopped. Logging now...';
+        const usedSeconds = (selectedTotalMinutes * 60) - remainingSeconds;
+        const usedMinutes = Math.max(1, Math.ceil(usedSeconds / 60));
+        submitLog(usedMinutes);
+    });
+
+    minutesSelect.addEventListener('change', () => {
+        customMinutesWrap.classList.toggle('d-none', minutesSelect.value !== 'custom');
+        if (timerId) {
+            return;
+        }
+        const resolved = resolveTotalMinutes();
+        if (resolved) {
+            renderTime(resolved * 60);
+        }
+    });
+
+    const initial = resolveTotalMinutes() || 25;
+    renderTime(initial * 60);
+    resetUi();
+</script>
+{% endblock %}

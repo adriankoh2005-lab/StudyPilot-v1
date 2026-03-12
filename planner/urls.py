@@ -1,0 +1,36 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.home, name="home"),
+    path("register/", views.register_view, name="register"),
+    path("logout/", views.logout_view, name="logout"),
+    path("study-input/", views.study_input, name="study_input"),
+    path("plan/", views.generated_plan, name="generated_plan"),
+    path("calendar/", views.calendar_view, name="calendar"),
+    path("calendar/api/mini/", views.mini_calendar_api, name="mini_calendar_api"),
+    path("plan/apply-recommendations/", views.apply_recommendations, name="apply_recommendations"),
+    path("plan/move-task/", views.move_plan_task, name="move_plan_task"),
+    path("plan/quick-delete-task/", views.quick_delete_plan_task, name="quick_delete_plan_task"),
+    path("plan/undo-last-change/", views.undo_last_timetable_change, name="undo_last_timetable_change"),
+    path("plan/auto-clear-history/", views.auto_clear_timetable_history, name="auto_clear_timetable_history"),
+    path("plan/delete/", views.delete_timetable, name="delete_timetable"),
+    path("plan/export-pdf/", views.export_plan_pdf, name="export_plan_pdf"),
+    path("dashboard/", views.dashboard, name="dashboard"),
+    path("performance/", views.performance_hub, name="performance"),
+    path("weekly-review/", views.weekly_review, name="weekly_review"),
+    path("edit-schedule/", views.edit_schedule, name="edit_schedule"),
+    path("history/", views.history, name="history"),
+    path("history/export-csv/", views.export_history_csv, name="export_history_csv"),
+    path("progress/", views.progress, name="progress"),
+    path("insights/", views.insights_hub, name="insights_hub"),
+    path("progress/insights/", views.progress_insights, name="progress_insights"),
+    path("progress/insights/export-csv/", views.export_progress_insights_csv, name="export_progress_insights_csv"),
+    path("subjects/insights/", views.subject_insights, name="subject_insights"),
+    path("workload-forecast/", views.workload_forecast, name="workload_forecast"),
+    path("notifications/", views.notifications_view, name="notifications"),
+    path("focus-timer/", views.focus_timer, name="focus_timer"),
+    path("settings/", views.settings_view, name="settings"),
+    path("help/", views.help_view, name="help"),
+]

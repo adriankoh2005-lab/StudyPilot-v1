@@ -1,0 +1,25 @@
+{% with raw_tab=request.GET.tab|default:"" url_name=request.resolver_match.url_name|default:"" %}
+    {% if raw_tab == "weekly_review" or url_name == "weekly_review" %}
+        {% with current_tab="weekly_review" %}
+            <ul class="nav nav-tabs mb-3">
+                <li class="nav-item">
+                    <a class="nav-link {% if current_tab == 'progress' %}active{% endif %}" href="{% url 'performance' %}?tab=progress">Progress</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if current_tab == 'weekly_review' %}active{% endif %}" href="{% url 'performance' %}?tab=weekly_review">Weekly Review</a>
+                </li>
+            </ul>
+        {% endwith %}
+    {% else %}
+        {% with current_tab="progress" %}
+            <ul class="nav nav-tabs mb-3">
+                <li class="nav-item">
+                    <a class="nav-link {% if current_tab == 'progress' %}active{% endif %}" href="{% url 'performance' %}?tab=progress">Progress</a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link {% if current_tab == 'weekly_review' %}active{% endif %}" href="{% url 'performance' %}?tab=weekly_review">Weekly Review</a>
+                </li>
+            </ul>
+        {% endwith %}
+    {% endif %}
+{% endwith %}

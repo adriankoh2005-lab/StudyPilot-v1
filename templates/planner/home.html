@@ -1,0 +1,389 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+<section class="p-4 p-md-5 rounded-4 hero-section text-white mb-4">
+    <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+            <p class="small text-uppercase mb-2 hero-eyebrow">StudyPilot AI Workspace</p>
+            <h1 class="display-6 fw-bold mb-3">Plan smarter. Track progress. Keep momentum.</h1>
+            <p class="lead mb-4">
+                Build study timetables, monitor weekly progress, review history, and export your schedule for real-world use.
+            </p>
+            {% if user.is_authenticated %}
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="{% url 'study_input' %}" class="btn btn-light btn-lg">Create My Plan</a>
+                    <a href="{% url 'progress' %}" class="btn btn-outline-light btn-lg">View Progress</a>
+                </div>
+            {% else %}
+                <a href="{% url 'register' %}" class="btn btn-light btn-lg me-2">Get Started</a>
+                <a href="{% url 'login' %}" class="btn btn-outline-light btn-lg">Login</a>
+            {% endif %}
+        </div>
+        <div class="col-lg-4">
+            <div class="card shadow-sm border-0">
+                <div class="card-body text-dark">
+                    <h5 class="card-title mb-3">Feature Coverage</h5>
+                    <ul class="mb-0">
+                        <li>Smart weekly plan generation</li>
+                        <li>Missed-task smart rescheduling</li>
+                        <li>Manual task adjustments + notes</li>
+                        <li>History and progress analytics</li>
+                        <li>CSV and PDF exports</li>
+                        <li>Focus timer auto-logging</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+{% if user.is_authenticated %}
+    <p class="text-muted mb-3">Weekly dashboard: {{ week_start }} to {{ week_end }}</p>
+
+    <section class="card border-0 shadow-sm mb-4">
+        <div class="card-body">
+            <div class="row g-3 align-items-end">
+                <div class="col-md-4">
+                    <label for="trend_weeks" class="form-label mb-1">Completion Trend Window</label>
+                    <form method="get" class="d-flex gap-2">
+                        <select id="trend_weeks" name="trend_weeks" class="form-select form-select-sm">
+                            {% for option in allowed_trend_weeks %}
+                                <option value="{{ option }}" {% if selected_trend_weeks == option %}selected{% endif %}>{{ option }} weeks</option>
+                            {% endfor %}
+                        </select>
+                        <button class="btn btn-sm btn-outline-primary" type="submit">Apply</button>
+                    </form>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label mb-1">Show/Hide Widgets</label>
+                    <div class="d-flex flex-wrap gap-3 small">
+                        <label class="d-inline-flex align-items-center gap-1"><input class="widget-toggle" type="checkbox" data-target="widget-kpis" checked> KPI</label>
+                        <label class="d-inline-flex align-items-center gap-1"><input class="widget-toggle" type="checkbox" data-target="widget-charts" checked> Charts</label>
+                        <label class="d-inline-flex align-items-center gap-1"><input class="widget-toggle" type="checkbox" data-target="widget-tasks" checked> Tasks</label>
+                        <label class="d-inline-flex align-items-center gap-1"><input class="widget-toggle" type="checkbox" data-target="widget-breakdown" checked> Breakdown</label>
+                        <label class="d-inline-flex align-items-center gap-1"><input class="widget-toggle" type="checkbox" data-target="widget-actions" checked> Quick Actions</label>
+                        <button type="button" id="reset-dashboard-layout" class="btn btn-sm btn-outline-secondary ms-auto">Reset Layout</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="widget-kpis" class="dashboard-widget row g-3 mb-4">
+        <div class="col-md-3">
+            <a href="{% url 'edit_schedule' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h2 class="h6 text-uppercase text-muted">This Week</h2>
+                    <p class="display-6 mb-0">{{ weekly_completed }}/{{ weekly_task_count }}</p>
+                    <p class="small text-muted mb-0">Tasks completed</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-3">
+            <a href="{% url 'progress' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h2 class="h6 text-uppercase text-muted">Completion</h2>
+                    <p class="display-6 mb-0">{{ weekly_completion_rate }}%</p>
+                    <p class="small text-muted mb-0">Current week rate</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-3">
+            <a href="{% url 'weekly_review' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h2 class="h6 text-uppercase text-muted">Adherence</h2>
+                    <p class="display-6 mb-0">{{ weekly_adherence_rate }}%</p>
+                    <p class="small text-muted mb-0">{{ weekly_actual_hours|duration_label }} actual / {{ weekly_planned_hours|duration_label }} planned</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-3">
+            <a href="{% url 'progress_insights' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h2 class="h6 text-uppercase text-muted">Streak</h2>
+                    <p class="display-6 mb-0">{{ streak }}</p>
+                    <p class="small text-muted mb-0">Weeks above 70%</p>
+                </div>
+            </a>
+        </div>
+    </section>
+
+    <section id="widget-charts" class="dashboard-widget row g-3 mb-4">
+        <div class="col-lg-6">
+            <a href="{% url 'progress' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h3 class="h6 mb-3">Completion Trend ({{ selected_trend_weeks }} weeks)</h3>
+                    <canvas id="homeCompletionChart" height="180"></canvas>
+                </div>
+            </a>
+        </div>
+        <div class="col-lg-6">
+            <a href="{% url 'focus_timer' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h3 class="h6 mb-3">Daily Focus Hours (7 days)</h3>
+                    <canvas id="homeFocusChart" height="180"></canvas>
+                </div>
+            </a>
+        </div>
+    </section>
+
+    <section id="widget-tasks" class="dashboard-widget row g-3 mb-4">
+        <div class="col-lg-6">
+            <a href="{% url 'edit_schedule' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h3 class="h6 mb-3">Today</h3>
+                    {% if today_tasks %}
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Task</th>
+                                        <th>Subject</th>
+                                        <th>Hours</th>
+                                        <th>Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for row in today_tasks %}
+                                        <tr>
+                                            <td>{{ row.title }}</td>
+                                            <td>{{ row.subject.name|default:"General" }}</td>
+                                            <td>{{ row.duration|duration_label }}</td>
+                                            <td>
+                                                {% if row.completed %}
+                                                    <span class="badge rounded-pill text-bg-success">Done</span>
+                                                {% else %}
+                                                    <span class="badge rounded-pill text-bg-warning">Pending</span>
+                                                {% endif %}
+                                            </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-muted mb-0">No tasks scheduled for today.</p>
+                    {% endif %}
+                </div>
+            </a>
+        </div>
+        <div class="col-lg-6">
+            <a href="{% url 'calendar' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h3 class="h6 mb-0">Upcoming (7 days)</h3>
+                        {% if overdue_count > 0 %}
+                            <span class="badge rounded-pill text-bg-danger">{{ overdue_count }} overdue</span>
+                        {% endif %}
+                    </div>
+                    {% if upcoming_tasks %}
+                        <ul class="list-group list-group-flush">
+                            {% for row in upcoming_tasks %}
+                                <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <div class="fw-semibold">{{ row.title }}</div>
+                                        <div class="small text-muted">{{ row.subject.name|default:"General" }} | {{ row.date }}</div>
+                                    </div>
+                                    <span class="small text-muted">{{ row.duration|duration_label }}</span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="text-muted mb-0">No pending tasks in the next 7 days.</p>
+                    {% endif %}
+                </div>
+            </a>
+        </div>
+    </section>
+
+    <section id="widget-breakdown" class="dashboard-widget row g-3 mb-4">
+        <div class="col-lg-6">
+            <a href="{% url 'subject_insights' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h3 class="h6 mb-3">Subject Breakdown (This Week)</h3>
+                    {% if subject_breakdown %}
+                        {% for row in subject_breakdown %}
+                            <p class="mb-2 small">{{ row.name }}: {{ row.hours|duration_label }} planned.</p>
+                        {% endfor %}
+                    {% else %}
+                        <p class="text-muted mb-0">No subject data for this week yet.</p>
+                    {% endif %}
+                </div>
+            </a>
+        </div>
+        <div class="col-lg-6">
+            <a href="{% url 'insights_hub' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100 d-block">
+                <div class="card-body">
+                    <h3 class="h6 mb-3">Workspace Snapshot</h3>
+                    <p class="mb-2 small">Subjects: {{ subject_count }}</p>
+                    <p class="mb-2 small">All tasks: {{ task_count }}</p>
+                    <p class="mb-2 small">Completed tasks: {{ completed_count }}</p>
+                    <p class="mb-2 small">Focus hours (7d): {{ total_focus_hours_week|duration_label }}</p>
+                    <p class="mb-0 small">Unread alerts: {{ unread_notifications }}</p>
+                </div>
+            </a>
+        </div>
+    </section>
+
+    <section id="widget-actions" class="dashboard-widget row g-3">
+        <div class="col-md-3">
+            <a href="{% url 'generated_plan' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100">
+                <div class="card-body">
+                    <h3 class="h6 mb-2">Current Timetable</h3>
+                    <p class="mb-0 text-muted">Review this week and export to PDF.</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-3">
+            <a href="{% url 'history' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100">
+                <div class="card-body">
+                    <h3 class="h6 mb-2">History</h3>
+                    <p class="mb-0 text-muted">Inspect previous weeks and export as CSV.</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-3">
+            <a href="{% url 'focus_timer' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100">
+                <div class="card-body">
+                    <h3 class="h6 mb-2">Focus Timer</h3>
+                    <p class="mb-0 text-muted">Run sessions and auto-log actual study time.</p>
+                </div>
+            </a>
+        </div>
+        <div class="col-md-3">
+            <a href="{% url 'notifications' %}" class="card card-link border-0 shadow-sm text-decoration-none text-reset h-100">
+                <div class="card-body">
+                    <h3 class="h6 mb-2">Notifications</h3>
+                    <p class="mb-0 text-muted">See reminders and mark items as read.</p>
+                </div>
+            </a>
+        </div>
+    </section>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if user.is_authenticated %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const homeTrendLabels = {{ trend_labels|safe }};
+    const homeTrendValues = {{ trend_values|safe }};
+    const homeFocusLabels = {{ focus_day_labels|safe }};
+    const homeFocusValues = {{ focus_day_values|safe }};
+    const formatDurationFromHours = (hoursValue) => {
+        const value = Number(hoursValue);
+        if (!Number.isFinite(value)) {
+            return "0 minutes";
+        }
+        const totalMinutes = Math.max(0, Math.round(value * 60));
+        const wholeHours = Math.floor(totalMinutes / 60);
+        const minutes = totalMinutes % 60;
+        if (wholeHours === 0) {
+            return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+        }
+        if (minutes === 0) {
+            return `${wholeHours} hour${wholeHours === 1 ? "" : "s"}`;
+        }
+        return `${wholeHours} hour${wholeHours === 1 ? "" : "s"} ${minutes} minute${minutes === 1 ? "" : "s"}`;
+    };
+
+    new Chart(document.getElementById('homeCompletionChart'), {
+        type: 'line',
+        data: {
+            labels: homeTrendLabels,
+            datasets: [{
+                label: 'Completion %',
+                data: homeTrendValues,
+                borderColor: '#1f4f7f',
+                backgroundColor: 'rgba(31, 79, 127, 0.14)',
+                fill: true,
+                tension: 0.25
+            }]
+        },
+        options: {
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    suggestedMax: 100
+                }
+            }
+        }
+    });
+
+    new Chart(document.getElementById('homeFocusChart'), {
+        type: 'bar',
+        data: {
+            labels: homeFocusLabels,
+            datasets: [{
+                label: 'Study Time',
+                data: homeFocusValues,
+                backgroundColor: '#2f98a2'
+            }]
+        },
+        options: {
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: (context) => {
+                            const label = context.dataset.label || 'Study Time';
+                            return `${label}: ${formatDurationFromHours(context.parsed.y)}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: (value) => formatDurationFromHours(value)
+                    }
+                }
+            }
+        }
+    });
+
+    const storageKey = 'studypilot_home_widget_prefs_v1';
+    const toggles = document.querySelectorAll('.widget-toggle');
+    const resetBtn = document.getElementById('reset-dashboard-layout');
+    let prefs = {};
+    try {
+        prefs = JSON.parse(localStorage.getItem(storageKey) || '{}');
+    } catch (e) {
+        prefs = {};
+    }
+
+    function applyWidgetVisibility(targetId, isVisible) {
+        const section = document.getElementById(targetId);
+        if (section) {
+            section.style.display = isVisible ? '' : 'none';
+        }
+    }
+
+    toggles.forEach((toggle) => {
+        const targetId = toggle.dataset.target;
+        if (Object.prototype.hasOwnProperty.call(prefs, targetId)) {
+            toggle.checked = !!prefs[targetId];
+        }
+        applyWidgetVisibility(targetId, toggle.checked);
+
+        toggle.addEventListener('change', () => {
+            prefs[targetId] = toggle.checked;
+            localStorage.setItem(storageKey, JSON.stringify(prefs));
+            applyWidgetVisibility(targetId, toggle.checked);
+        });
+    });
+
+    if (resetBtn) {
+        resetBtn.addEventListener('click', () => {
+            localStorage.removeItem(storageKey);
+            toggles.forEach((toggle) => {
+                toggle.checked = true;
+                applyWidgetVisibility(toggle.dataset.target, true);
+            });
+            prefs = {};
+        });
+    }
+</script>
+{% endif %}
+{% endblock %}

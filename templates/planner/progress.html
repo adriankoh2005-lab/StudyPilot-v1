@@ -1,0 +1,215 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+{% include "planner/_performance_tabs.html" %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Progress</h1>
+    <div class="d-flex align-items-center gap-2">
+        <a id="tour-open-insights-btn" href="{% url 'insights_hub' %}?weeks={{ selected_weeks }}" class="btn btn-outline-primary btn-sm">Open Insights</a>
+        <form method="get" class="d-flex align-items-center gap-2">
+            <label for="weeks" class="form-label mb-0 text-muted">Weeks</label>
+            <select id="weeks" name="weeks" class="form-select form-select-sm" onchange="this.form.submit()">
+                <option value="4" {% if selected_weeks == 4 %}selected{% endif %}>4</option>
+                <option value="8" {% if selected_weeks == 8 %}selected{% endif %}>8</option>
+                <option value="12" {% if selected_weeks == 12 %}selected{% endif %}>12</option>
+                <option value="20" {% if selected_weeks == 20 %}selected{% endif %}>20</option>
+                <option value="26" {% if selected_weeks == 26 %}selected{% endif %}>26</option>
+            </select>
+        </form>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Overall Completion</h2>
+                <p class="display-6 mb-0">{{ overall_completion_rate }}%</p>
+                <p class="small text-muted mb-0">Adherence: {{ overall_adherence_rate }}%</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Completed Tasks</h2>
+                <p class="display-6 mb-0">{{ completed_tasks }}/{{ total_tasks }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">70%+ Streak</h2>
+                <p class="display-6 mb-0">{{ streak }} week{{ streak|pluralize }}</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Best Week</h2>
+                {% if best_week %}
+                    <p class="mb-1 fw-semibold">{{ best_week.week_start|date:"M j" }} - {{ best_week.week_end|date:"M j" }}</p>
+                    <p class="mb-0 text-muted">{{ best_week.completion_rate }}% completion | {{ best_week.adherence_rate }}% adherence</p>
+                {% else %}
+                    <p class="text-muted mb-0">No completed week yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Weekly Completion vs Adherence</h2>
+                <canvas id="completionTrendChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Planned vs Actual Hours</h2>
+                <canvas id="hoursTrendChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <h2 class="h6 mb-3">Subject Progress</h2>
+        {% if subject_progress %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Subject</th>
+                            <th>Completion</th>
+                            <th>Tasks</th>
+                            <th>Planned</th>
+                            <th>Actual</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in subject_progress %}
+                            <tr>
+                                <td>{{ row.subject__name }}</td>
+                                <td>{{ row.completion_rate }}%</td>
+                                <td>{{ row.completed_count }}/{{ row.task_count }}</td>
+                                <td>{{ row.planned_hours|duration_label }}</td>
+                                <td>{{ row.actual_hours|duration_label }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-muted mb-0">No subject activity yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const labels = {{ labels|safe }};
+    const completionValues = {{ completion_values|safe }};
+    const adherenceValues = {{ adherence_values|safe }};
+    const plannedValues = {{ planned_values|safe }};
+    const actualValues = {{ actual_values|safe }};
+    const formatDurationFromHours = (hoursValue) => {
+        const value = Number(hoursValue);
+        if (!Number.isFinite(value)) {
+            return "0 minutes";
+        }
+        const totalMinutes = Math.max(0, Math.round(value * 60));
+        const wholeHours = Math.floor(totalMinutes / 60);
+        const minutes = totalMinutes % 60;
+        if (wholeHours === 0) {
+            return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+        }
+        if (minutes === 0) {
+            return `${wholeHours} hour${wholeHours === 1 ? "" : "s"}`;
+        }
+        return `${wholeHours} hour${wholeHours === 1 ? "" : "s"} ${minutes} minute${minutes === 1 ? "" : "s"}`;
+    };
+
+    new Chart(document.getElementById('completionTrendChart'), {
+        type: 'line',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Completion %',
+                    data: completionValues,
+                    borderColor: '#1f4f7f',
+                    backgroundColor: 'rgba(31, 79, 127, 0.14)',
+                    fill: true,
+                    tension: 0.2
+                },
+                {
+                    label: 'Adherence %',
+                    data: adherenceValues,
+                    borderColor: '#2f98a2',
+                    backgroundColor: 'rgba(47, 152, 162, 0.10)',
+                    fill: false,
+                    tension: 0.2
+                }
+            ]
+        },
+        options: {
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    suggestedMax: 100
+                }
+            }
+        }
+    });
+
+    new Chart(document.getElementById('hoursTrendChart'), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: 'Planned Time',
+                    data: plannedValues,
+                    backgroundColor: '#1f4f7f'
+                },
+                {
+                    label: 'Actual Time',
+                    data: actualValues,
+                    backgroundColor: '#2f98a2'
+                }
+            ]
+        },
+        options: {
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: (context) => {
+                            const label = context.dataset.label || "Time";
+                            return `${label}: ${formatDurationFromHours(context.parsed.y)}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: (value) => formatDurationFromHours(value)
+                    }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}

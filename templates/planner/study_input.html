@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+<h1 class="h3 mb-4">Study Input Form</h1>
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Add Subject</h2>
+                <form method="post" class="mb-4" data-draft-key="study_input_add_subject">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="add_subject">
+                    {{ subject_form.as_p }}
+                    <button class="btn btn-primary" type="submit">Add Subject</button>
+                </form>
+
+                <h3 class="h6 mb-3">Current Subjects</h3>
+                {% if subjects %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Subject</th>
+                                    <th>Difficulty</th>
+                                    <th>Assignment</th>
+                                    <th>Exam</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for subject in subjects %}
+                                    <tr>
+                                        <td>{{ subject.name }}</td>
+                                        <td>{{ subject.difficulty }}</td>
+                                        <td>{{ subject.assignment_deadline|default:"-" }}</td>
+                                        <td>{{ subject.exam_date|default:"-" }}</td>
+                                        <td>
+                                            <form method="post">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="delete_subject">
+                                                <input type="hidden" name="subject_id" value="{{ subject.id }}">
+                                                <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% if course_tips %}
+                        <div class="mt-3 plan-note-block">
+                            <p class="mb-2 fw-semibold">Course Study Notes</p>
+                            {% for tip in course_tips %}
+                                <p class="mb-1 small">{{ tip }}</p>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+
+                    <hr class="my-4">
+                    <h3 class="h6 mb-3">Syllabus Progress Tracker</h3>
+                    <p class="small text-muted mb-2">
+                        Overall progress: {{ topic_overall.progress_pct|floatformat:1 }}%
+                        ({{ topic_overall.completed_hours|duration_label }} / {{ topic_overall.target_hours|duration_label }})
+                    </p>
+
+                    <form method="post" class="row g-2 align-items-end mb-3" data-draft-key="study_input_add_topic">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="add_topic">
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">Subject</label>
+                            <select class="form-select form-select-sm" name="topic_subject_id" required>
+                                {% for subject in subjects %}
+                                    <option value="{{ subject.id }}">{{ subject.name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label small mb-1">Topic</label>
+                            <input type="text" class="form-control form-control-sm" name="topic_title" placeholder="e.g. Trees" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">Target (min)</label>
+                            <input type="number" step="1" min="1" class="form-control form-control-sm" name="topic_target_minutes" value="120" inputmode="numeric" required>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label small mb-1">Confidence</label>
+                            <input type="number" min="1" max="5" class="form-control form-control-sm" name="topic_confidence" value="3" required>
+                        </div>
+                        <div class="col-md-2">
+                            <button class="btn btn-outline-primary btn-sm w-100" type="submit">Add Topic</button>
+                        </div>
+                    </form>
+
+                    {% if topic_rows %}
+                        <div class="table-responsive">
+                            <table class="table table-sm align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>Subject</th>
+                                        <th>Topic</th>
+                                        <th>Target (min)</th>
+                                        <th>Done (min)</th>
+                                        <th>Confidence</th>
+                                        <th>Progress</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for topic in topic_rows %}
+                                        <tr>
+                                            <form method="post">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="update_topic">
+                                                <input type="hidden" name="topic_id" value="{{ topic.id }}">
+                                                <td>{{ topic.subject_name }}</td>
+                                                <td>
+                                                    <input type="text" class="form-control form-control-sm" name="topic_title" value="{{ topic.title }}">
+                                                </td>
+                                                <td>
+                                                    <input type="number" step="1" min="1" class="form-control form-control-sm" name="topic_target_minutes" value="{{ topic.target_hours|hours_to_minutes }}" inputmode="numeric">
+                                                </td>
+                                                <td>
+                                                    <input type="number" step="1" min="0" class="form-control form-control-sm" name="topic_completed_minutes" value="{{ topic.completed_hours|hours_to_minutes }}" inputmode="numeric">
+                                                </td>
+                                                <td>
+                                                    <input type="number" min="1" max="5" class="form-control form-control-sm" name="topic_confidence" value="{{ topic.confidence_level }}">
+                                                </td>
+                                                <td>
+                                                    <span class="badge {% if topic.is_done %}text-bg-success{% else %}text-bg-secondary{% endif %}">
+                                                        {{ topic.progress_pct|floatformat:1 }}%
+                                                    </span>
+                                                </td>
+                                                <td class="d-flex gap-1">
+                                                    <button class="btn btn-sm btn-outline-primary" type="submit">Save</button>
+                                            </form>
+                                                    <form method="post">
+                                                        {% csrf_token %}
+                                                        <input type="hidden" name="action" value="delete_topic">
+                                                        <input type="hidden" name="topic_id" value="{{ topic.id }}">
+                                                        <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                                                    </form>
+                                                </td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="small text-muted mb-0">No syllabus topics yet. Add topics to track real completion.</p>
+                    {% endif %}
+                {% else %}
+                    <p class="text-muted mb-0">No subjects added yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Preferences</h2>
+                {% if has_current_timetable %}
+                    <div class="alert alert-warning py-2 small">
+                        A timetable already exists for this week. Delete it first before generating a new one.
+                        <a href="{% url 'generated_plan' %}" class="alert-link">Open current timetable</a>.
+                    </div>
+                {% endif %}
+                <form method="post" class="mb-4" data-draft-key="study_input_preferences">
+                    {% csrf_token %}
+                    <p>
+                        {{ preference_form.education_level.label_tag }}
+                        {{ preference_form.education_level }}
+                        {{ preference_form.education_level.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.enable_spaced_revision.label_tag }}
+                        {{ preference_form.enable_spaced_revision }}
+                        {{ preference_form.enable_spaced_revision.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.reminder_lead_days.label_tag }}
+                        {{ preference_form.reminder_lead_days }}
+                        {{ preference_form.reminder_lead_days.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.focus_log_retention_days.label_tag }}
+                        {{ preference_form.focus_log_retention_days }}
+                        {{ preference_form.focus_log_retention_days.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.notification_retention_days.label_tag }}
+                        {{ preference_form.notification_retention_days }}
+                        {{ preference_form.notification_retention_days.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.adaptive_autotune_enabled.label_tag }}
+                        {{ preference_form.adaptive_autotune_enabled }}
+                        {{ preference_form.adaptive_autotune_enabled.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.adaptive_autotune_strength.label_tag }}
+                        {{ preference_form.adaptive_autotune_strength }}
+                        {% if preference_form.adaptive_autotune_strength.help_text %}
+                            <small class="d-block text-muted">{{ preference_form.adaptive_autotune_strength.help_text }}</small>
+                        {% endif %}
+                        {{ preference_form.adaptive_autotune_strength.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.ai_assist_enabled.label_tag }}
+                        {{ preference_form.ai_assist_enabled }}
+                        {{ preference_form.ai_assist_enabled.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.ai_provider.label_tag }}
+                        {{ preference_form.ai_provider }}
+                        {{ preference_form.ai_provider.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.period_duration_minutes.label_tag }}
+                        {{ preference_form.period_duration_minutes }}
+                        {% if preference_form.period_duration_minutes.help_text %}
+                            <small class="d-block text-muted">{{ preference_form.period_duration_minutes.help_text }}</small>
+                        {% endif %}
+                        {{ preference_form.period_duration_minutes.errors }}
+                    </p>
+                    <p>
+                        {{ preference_form.transition_gap_minutes.label_tag }}
+                        {{ preference_form.transition_gap_minutes }}
+                        {% if preference_form.transition_gap_minutes.help_text %}
+                            <small class="d-block text-muted">{{ preference_form.transition_gap_minutes.help_text }}</small>
+                        {% endif %}
+                        {{ preference_form.transition_gap_minutes.errors }}
+                    </p>
+
+                    <input type="hidden" name="hours_available_per_day" value="{{ preference.hours_available_per_day }}">
+                    <input type="hidden" name="study_days_per_week" value="{{ preference.study_days_per_week }}">
+                    <input type="hidden" name="preferred_study_time" value="{{ preference.preferred_study_time }}">
+                    <input type="hidden" name="preferred_start_time" value="{{ preference.preferred_start_time|time:'H:i' }}">
+
+                    <h3 class="h6 mb-3">Daily Study Periods</h3>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Day</th>
+                                    <th>Enable</th>
+                                    <th>Start</th>
+                                    <th>End</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in day_periods %}
+                                    <tr>
+                                        <td>{{ row.get_weekday_display }}</td>
+                                        <td>
+                                            <input type="checkbox" name="enabled_{{ row.weekday }}" {% if row.is_enabled %}checked{% endif %}>
+                                        </td>
+                                        <td>
+                                            <select class="form-select form-select-sm" name="start_{{ row.weekday }}">
+                                                {% for choice in day_period_hour_choices %}
+                                                    <option value="{{ choice.value }}" {% if row.start_time|time:'H:i' == choice.value %}selected{% endif %}>
+                                                        {{ choice.label }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </td>
+                                        <td>
+                                            <select class="form-select form-select-sm" name="end_{{ row.weekday }}">
+                                                {% for choice in day_period_hour_choices %}
+                                                    <option value="{{ choice.value }}" {% if row.end_time|time:'H:i' == choice.value %}selected{% endif %}>
+                                                        {{ choice.label }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 mt-3">
+                        <button class="btn btn-outline-primary" type="submit" name="action" value="save_preferences">
+                            Save Preferences
+                        </button>
+                        <button id="tour-generate-plan-btn" class="btn btn-success" type="submit" name="action" value="generate_plan" {% if has_current_timetable %}disabled{% endif %}>
+                            Generate Study Plan
+                        </button>
+                    </div>
+                </form>
+
+                <hr class="my-4">
+                <div class="card border-0 bg-light">
+                    <div class="card-body py-3">
+                        <h3 class="h6 mb-2">Plan Readiness</h3>
+                        <p class="small text-muted mb-2">Before generating, make sure these are ready:</p>
+                        <ul class="small mb-3">
+                            <li>
+                                {% if subjects %}Done{% else %}Missing{% endif %}:
+                                Add at least 1 subject
+                            </li>
+                            <li>
+                                {% if enabled_day_period_count > 0 %}Done{% else %}Missing{% endif %}:
+                                Enable at least 1 daily study period
+                            </li>
+                            <li>
+                                {% if has_current_timetable %}Locked{% else %}Ready{% endif %}:
+                                Current week timetable status
+                            </li>
+                        </ul>
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                            <span class="small text-muted">
+                                Upcoming calendar activities (next 7 days): {{ upcoming_activity_count }}
+                            </span>
+                            <a href="{% url 'calendar' %}" class="btn btn-sm btn-outline-primary">Open Calendar</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

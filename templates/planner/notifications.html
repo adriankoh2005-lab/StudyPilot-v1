@@ -1,0 +1,179 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Notifications</h1>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <form method="get" class="d-flex flex-wrap gap-2 align-items-center">
+            <select name="status" class="form-select form-select-sm">
+                <option value="all" {% if selected_status == "all" %}selected{% endif %}>All</option>
+                <option value="unread" {% if selected_status == "unread" %}selected{% endif %}>Unread</option>
+                <option value="read" {% if selected_status == "read" %}selected{% endif %}>Read</option>
+            </select>
+            <input type="search" name="q" value="{{ search_query }}" class="form-control form-control-sm" placeholder="Search title or message">
+            <button type="submit" class="btn btn-outline-secondary btn-sm">Apply</button>
+        </form>
+        {% with return_query=request.GET.urlencode %}
+        <form method="post" class="m-0">
+            {% csrf_token %}
+            <input type="hidden" name="return_query" value="{% if return_query %}?{{ return_query }}{% endif %}">
+            <button type="submit" name="action" value="mark_all_read" class="btn btn-outline-primary btn-sm" {% if unread_count == 0 %}disabled{% endif %}>
+                Mark All Read ({{ unread_count }})
+            </button>
+        </form>
+        <form method="post" class="m-0">
+            {% csrf_token %}
+            <input type="hidden" name="return_query" value="{% if return_query %}?{{ return_query }}{% endif %}">
+            <button type="submit" name="action" value="delete_all_read" class="btn btn-outline-danger btn-sm" {% if read_count == 0 %}disabled{% endif %} onclick="return confirm('Delete all read notifications?');">
+                Delete All Read ({{ read_count }})
+            </button>
+        </form>
+        <form method="post" id="bulk-action-form" class="m-0 d-flex flex-wrap gap-2 align-items-center">
+            {% csrf_token %}
+            <input type="hidden" name="return_query" value="{% if return_query %}?{{ return_query }}{% endif %}">
+            <label class="form-check m-0 d-inline-flex align-items-center gap-1">
+                <input class="form-check-input m-0" type="checkbox" id="select-all-notifications">
+                <span class="small">Select all visible</span>
+            </label>
+            <button type="submit" name="action" value="mark_selected_read" id="mark-selected-read-btn" class="btn btn-outline-success btn-sm" disabled>
+                Mark Selected Read (0)
+            </button>
+            <button type="submit" name="action" value="mark_selected_unread" id="mark-selected-unread-btn" class="btn btn-outline-secondary btn-sm" disabled>
+                Mark Selected Unread (0)
+            </button>
+            <button type="submit" name="action" value="delete_selected" id="delete-selected-btn" class="btn btn-danger btn-sm" disabled onclick="return confirm('Delete selected notifications?');">
+                Delete Selected (0)
+            </button>
+        </form>
+        {% endwith %}
+    </div>
+</div>
+<p class="small text-muted">Showing {{ filtered_count }} notification{{ filtered_count|pluralize }}.</p>
+
+{% if notifications %}
+    <div class="d-flex flex-column gap-3">
+        {% for item in notifications %}
+            <div class="card border-0 shadow-sm {% if not item.is_read %}border-start border-4 border-warning{% endif %}">
+                <div class="card-body">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+                        <div>
+                            <h2 class="h6 mb-1">{{ item.title }}</h2>
+                            <p class="mb-1">{{ item.message }}</p>
+                            <p class="small text-muted mb-0">
+                                Due: {{ item.date }} |
+                                Created: {{ item.created_at|date:"M j, Y H:i" }} |
+                                Level: {{ item.get_level_display }}
+                            </p>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <label class="form-check m-0 d-inline-flex align-items-center gap-1">
+                                <input
+                                    class="form-check-input notification-select-box m-0"
+                                    type="checkbox"
+                                    name="selected_notification_ids"
+                                    value="{{ item.id }}"
+                                    form="bulk-action-form"
+                                >
+                                <span class="small">Select</span>
+                            </label>
+                            {% if not item.is_read %}
+                                <form method="post">
+                                    {% csrf_token %}
+                                    {% with return_query=request.GET.urlencode %}
+                                    <input type="hidden" name="return_query" value="{% if return_query %}?{{ return_query }}{% endif %}">
+                                    {% endwith %}
+                                    <input type="hidden" name="notification_id" value="{{ item.id }}">
+                                    <button type="submit" name="action" value="mark_read" class="btn btn-sm btn-outline-success">Mark Read</button>
+                                </form>
+                            {% else %}
+                                <form method="post">
+                                    {% csrf_token %}
+                                    {% with return_query=request.GET.urlencode %}
+                                    <input type="hidden" name="return_query" value="{% if return_query %}?{{ return_query }}{% endif %}">
+                                    {% endwith %}
+                                    <input type="hidden" name="notification_id" value="{{ item.id }}">
+                                    <button type="submit" name="action" value="mark_unread" class="btn btn-sm btn-outline-secondary">Mark Unread</button>
+                                </form>
+                            {% endif %}
+                            <form method="post">
+                                {% csrf_token %}
+                                {% with return_query=request.GET.urlencode %}
+                                <input type="hidden" name="return_query" value="{% if return_query %}?{{ return_query }}{% endif %}">
+                                {% endwith %}
+                                <input type="hidden" name="notification_id" value="{{ item.id }}">
+                                <button type="submit" name="action" value="delete_notification" class="btn btn-sm btn-outline-danger" onclick="return confirm('Delete this notification?');">Delete</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+    {% if page_obj and page_obj.has_other_pages %}
+        <nav aria-label="Notifications pages" class="mt-3">
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}
+                    <li class="page-item">
+                        <a class="page-link" href="?status={{ selected_status }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}&page={{ page_obj.previous_page_number }}">Previous</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                {% endif %}
+                <li class="page-item disabled">
+                    <span class="page-link">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+                </li>
+                {% if page_obj.has_next %}
+                    <li class="page-item">
+                        <a class="page-link" href="?status={{ selected_status }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}&page={{ page_obj.next_page_number }}">Next</a>
+                    </li>
+                {% else %}
+                    <li class="page-item disabled"><span class="page-link">Next</span></li>
+                {% endif %}
+            </ul>
+        </nav>
+    {% endif %}
+{% else %}
+    <div class="alert alert-info">No notifications yet.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const checkboxes = document.querySelectorAll(".notification-select-box");
+        const selectAll = document.getElementById("select-all-notifications");
+        const markReadButton = document.getElementById("mark-selected-read-btn");
+        const markUnreadButton = document.getElementById("mark-selected-unread-btn");
+        const bulkDeleteButton = document.getElementById("delete-selected-btn");
+        if (!bulkDeleteButton || !markReadButton || !markUnreadButton) {
+            return;
+        }
+
+        const syncSelectionState = () => {
+            const selectedCount = Array.from(checkboxes).filter((row) => row.checked).length;
+            const isEmpty = selectedCount === 0;
+            markReadButton.disabled = isEmpty;
+            markUnreadButton.disabled = isEmpty;
+            bulkDeleteButton.disabled = isEmpty;
+            markReadButton.textContent = `Mark Selected Read (${selectedCount})`;
+            markUnreadButton.textContent = `Mark Selected Unread (${selectedCount})`;
+            bulkDeleteButton.textContent = `Delete Selected (${selectedCount})`;
+            if (selectAll) {
+                const total = checkboxes.length;
+                selectAll.checked = total > 0 && selectedCount === total;
+            }
+        };
+
+        checkboxes.forEach((box) => box.addEventListener("change", syncSelectionState));
+        if (selectAll) {
+            selectAll.addEventListener("change", () => {
+                checkboxes.forEach((box) => {
+                    box.checked = selectAll.checked;
+                });
+                syncSelectionState();
+            });
+        }
+        syncSelectionState();
+    })();
+</script>
+{% endblock %}

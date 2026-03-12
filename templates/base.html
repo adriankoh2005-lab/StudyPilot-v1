@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>StudyPilot AI</title>
+    <script>
+        (function () {
+            const scrollStateKey = "studypilot:scroll-state:v1";
+            const scrollStateTtlMs = 20000;
+            const pendingClass = "sp-scroll-restore-pending";
+            try {
+                if ("scrollRestoration" in window.history) {
+                    window.history.scrollRestoration = "manual";
+                }
+                const raw = sessionStorage.getItem(scrollStateKey);
+                if (!raw) {
+                    return;
+                }
+                const payload = JSON.parse(raw);
+                if (!payload || payload.path !== window.location.pathname) {
+                    return;
+                }
+                if (!Number.isFinite(payload.ts) || (Date.now() - payload.ts) > scrollStateTtlMs) {
+                    return;
+                }
+                document.documentElement.classList.add(pendingClass);
+            } catch (error) {
+                // Ignore pre-restore errors.
+            }
+        })();
+    </script>
+    <style>
+        html.sp-scroll-restore-pending body {
+            visibility: hidden;
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    {% load static %}
+    <link rel="icon" type="image/svg+xml" href="{% static 'icons/studypilot-icon.svg' %}">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20260312-33">
+</head>
+<body{% if user.is_authenticated and request.resolver_match.url_name != 'calendar' %} class="has-global-mini-calendar"{% endif %} data-page="{{ request.resolver_match.url_name|default:'' }}">
+<div class="app-shell">
+    <aside class="app-sidebar d-none d-lg-flex">
+        <div class="sidebar-panel">
+            <a class="sidebar-brand" href="{% url 'home' %}">
+                <img src="{% static 'icons/studypilot-icon.svg' %}" alt="StudyPilot AI logo" class="brand-logo">
+                <span>StudyPilot AI</span>
+            </a>
+            <p class="sidebar-heading">Study Workspace</p>
+            <nav class="sidebar-nav d-flex flex-column gap-1">
+                <a class="sidebar-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">Home</a>
+                {% if user.is_authenticated %}
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'study_input' %}active{% endif %}" href="{% url 'study_input' %}">Study Input</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'generated_plan' %}active{% endif %}" href="{% url 'generated_plan' %}">Study Plan</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'calendar' %}active{% endif %}" href="{% url 'calendar' %}">Calendar</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">Dashboard</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'performance' or request.resolver_match.url_name == 'progress' or request.resolver_match.url_name == 'weekly_review' %}active{% endif %}" href="{% url 'performance' %}?tab=progress">Performance</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'edit_schedule' %}active{% endif %}" href="{% url 'edit_schedule' %}">Edit Schedule</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'history' %}active{% endif %}" href="{% url 'history' %}">History</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'insights_hub' or request.resolver_match.url_name == 'progress_insights' or request.resolver_match.url_name == 'subject_insights' or request.resolver_match.url_name == 'workload_forecast' %}active{% endif %}" href="{% url 'insights_hub' %}">Insights</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'focus_timer' %}active{% endif %}" href="{% url 'focus_timer' %}">Focus Timer</a>
+                    <a class="sidebar-link sidebar-link-with-badge {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}" href="{% url 'notifications' %}">
+                        <span>Notifications</span>
+                        {% if unread_notification_count > 0 %}
+                            <span class="notification-pill" aria-label="{{ unread_notification_count }} unread notifications">{{ unread_notification_badge }}</span>
+                        {% endif %}
+                    </a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'settings' %}">Settings</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'help' %}">Help</a>
+                {% else %}
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}" href="{% url 'login' %}">Login</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'register' %}active{% endif %}" href="{% url 'register' %}">Register</a>
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'help' %}">Help</a>
+                {% endif %}
+            </nav>
+            <div class="mt-auto pt-4">
+                {% if user.is_authenticated %}
+                    <p class="small text-light-emphasis mb-0">Use page tools for account actions.</p>
+                {% else %}
+                    <a class="sidebar-action-btn d-inline-flex justify-content-center text-decoration-none" href="{% url 'register' %}">Create Account</a>
+                {% endif %}
+            </div>
+        </div>
+    </aside>
+
+    <main class="app-main">
+        <div class="d-lg-none mobile-topbar">
+            <a class="mobile-brand" href="{% url 'home' %}">
+                <img src="{% static 'icons/studypilot-icon.svg' %}" alt="StudyPilot AI logo" class="brand-logo brand-logo-mobile">
+                <span>StudyPilot AI</span>
+            </a>
+            <button class="btn btn-sm mobile-menu-btn" type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileSidebar" aria-label="Open navigation menu">
+                <span class="hamburger-icon" aria-hidden="true">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </span>
+            </button>
+        </div>
+
+        <div class="offcanvas offcanvas-start mobile-canvas" tabindex="-1" id="mobileSidebar">
+            <div class="offcanvas-header">
+                <h5 class="offcanvas-title">Study Workspace</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+            </div>
+            <div class="offcanvas-body d-flex flex-column">
+                <nav class="sidebar-nav mobile-sidebar-nav d-flex flex-column gap-1">
+                    <a class="sidebar-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">Home</a>
+                    {% if user.is_authenticated %}
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'study_input' %}active{% endif %}" href="{% url 'study_input' %}">Study Input</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'generated_plan' %}active{% endif %}" href="{% url 'generated_plan' %}">Study Plan</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'calendar' %}active{% endif %}" href="{% url 'calendar' %}">Calendar</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">Dashboard</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'performance' or request.resolver_match.url_name == 'progress' or request.resolver_match.url_name == 'weekly_review' %}active{% endif %}" href="{% url 'performance' %}?tab=progress">Performance</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'edit_schedule' %}active{% endif %}" href="{% url 'edit_schedule' %}">Edit Schedule</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'history' %}active{% endif %}" href="{% url 'history' %}">History</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'insights_hub' or request.resolver_match.url_name == 'progress_insights' or request.resolver_match.url_name == 'subject_insights' or request.resolver_match.url_name == 'workload_forecast' %}active{% endif %}" href="{% url 'insights_hub' %}">Insights</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'focus_timer' %}active{% endif %}" href="{% url 'focus_timer' %}">Focus Timer</a>
+                        <a class="sidebar-link sidebar-link-with-badge {% if request.resolver_match.url_name == 'notifications' %}active{% endif %}" href="{% url 'notifications' %}">
+                            <span>Notifications</span>
+                            {% if unread_notification_count > 0 %}
+                                <span class="notification-pill" aria-label="{{ unread_notification_count }} unread notifications">{{ unread_notification_badge }}</span>
+                            {% endif %}
+                        </a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'settings' %}">Settings</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'help' %}">Help</a>
+                    {% else %}
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'login' %}active{% endif %}" href="{% url 'login' %}">Login</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'register' %}active{% endif %}" href="{% url 'register' %}">Register</a>
+                        <a class="sidebar-link {% if request.resolver_match.url_name == 'help' %}active{% endif %}" href="{% url 'help' %}">Help</a>
+                    {% endif %}
+                </nav>
+                <div class="mt-auto pt-4">
+                    {% if user.is_authenticated %}
+                        <form method="post" action="{% url 'logout' %}" class="m-0 mobile-sidebar-logout">
+                            {% csrf_token %}
+                            <button type="submit" class="sidebar-link sidebar-link-button w-100 text-start">Logout</button>
+                        </form>
+                        <p class="small text-light-emphasis mb-0">Use page tools for account actions.</p>
+                    {% else %}
+                        <a class="sidebar-action-btn d-inline-flex justify-content-center text-decoration-none" href="{% url 'register' %}">Create Account</a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <div class="container-fluid content-wrap">
+            {% if messages %}
+                <div class="mb-3">
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags|default:'info' }} mb-2">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+</div>
+
+{% if user.is_authenticated and request.resolver_match.url_name != 'calendar' %}
+<aside class="global-mini-calendar" data-global-mini-card data-mini-api-url="{% url 'mini_calendar_api' %}">
+    <button
+        class="global-mini-tools-btn"
+        type="button"
+        data-global-mini-tools-toggle
+        aria-expanded="false"
+    >Mini Calendar</button>
+    <section class="global-mini-calendar-panel" data-global-mini-panel hidden>
+        <div class="global-mini-header-row">
+            <button
+                class="global-mini-back-btn"
+                type="button"
+                data-global-mini-back
+            >Back</button>
+            <p class="global-mini-day-label" data-global-mini-day-label>Select a date</p>
+            <button
+                class="global-mini-month-toggle"
+                type="button"
+                data-global-mini-month-toggle
+                aria-expanded="false"
+                aria-label="Show month and year selector"
+            >v</button>
+        </div>
+        <div class="global-mini-month-picker">
+            <select data-global-mini-month aria-label="Month">
+                <option value="1">January</option>
+                <option value="2">February</option>
+                <option value="3">March</option>
+                <option value="4">April</option>
+                <option value="5">May</option>
+                <option value="6">June</option>
+                <option value="7">July</option>
+                <option value="8">August</option>
+                <option value="9">September</option>
+                <option value="10">October</option>
+                <option value="11">November</option>
+                <option value="12">December</option>
+            </select>
+            <select data-global-mini-year aria-label="Year"></select>
+        </div>
+        <div class="global-mini-weekdays">
+            <span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span>
+        </div>
+        <div class="global-mini-grid" data-global-mini-grid></div>
+        <div class="global-mini-events" data-global-mini-events></div>
+        <a class="global-mini-open-link" href="{% url 'calendar' %}">Open full calendar</a>
+    </section>
+    <form method="post" action="{% url 'logout' %}" class="global-mini-logout">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary global-mini-logout-btn">Logout</button>
+    </form>
+</aside>
+{% endif %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    (function () {
+        const scrollStateKey = "studypilot:scroll-state:v1";
+        const scrollStateTtlMs = 20000;
+        const pendingClass = "sp-scroll-restore-pending";
+        const containerSelector = ".table-responsive, .edit-schedule-table-wrap, .snapshot-history-panel";
+
+        const getPathFromUrl = (rawUrl) => {
+            try {
+                const url = new URL(rawUrl || window.location.href, window.location.origin);
+                return url.pathname || window.location.pathname;
+            } catch (error) {
+                return window.location.pathname;
+            }
+        };
+
+        const collectContainerState = () => {
+            const state = [];
+            const nodes = document.querySelectorAll(containerSelector);
+            nodes.forEach((node, index) => {
+                if (!(node instanceof HTMLElement)) {
+                    return;
+                }
+                if (node.scrollWidth <= node.clientWidth && node.scrollHeight <= node.clientHeight) {
+                    return;
+                }
+                state.push({
+                    i: index,
+                    l: node.scrollLeft || 0,
+                    t: node.scrollTop || 0,
+                });
+            });
+            return state;
+        };
+
+        const saveScrollState = (targetPath) => {
+            const payload = {
+                path: targetPath || window.location.pathname,
+                x: window.scrollX || 0,
+                y: window.scrollY || 0,
+                containers: collectContainerState(),
+                ts: Date.now(),
+            };
+            try {
+                sessionStorage.setItem(scrollStateKey, JSON.stringify(payload));
+            } catch (error) {
+                // Ignore storage errors.
+            }
+        };
+
+        const restoreScrollState = () => {
+            const finishRestore = () => {
+                document.documentElement.classList.remove(pendingClass);
+            };
+            let payload = null;
+            try {
+                const raw = sessionStorage.getItem(scrollStateKey);
+                payload = raw ? JSON.parse(raw) : null;
+                sessionStorage.removeItem(scrollStateKey);
+            } catch (error) {
+                payload = null;
+            }
+            if (!payload || payload.path !== window.location.pathname) {
+                finishRestore();
+                return;
+            }
+            if (!Number.isFinite(payload.ts) || (Date.now() - payload.ts) > scrollStateTtlMs) {
+                finishRestore();
+                return;
+            }
+
+            window.scrollTo(Number(payload.x) || 0, Number(payload.y) || 0);
+            window.requestAnimationFrame(() => {
+                window.scrollTo(Number(payload.x) || 0, Number(payload.y) || 0);
+                if (!Array.isArray(payload.containers) || !payload.containers.length) {
+                    finishRestore();
+                    return;
+                }
+                const nodes = document.querySelectorAll(containerSelector);
+                payload.containers.forEach((item) => {
+                    const node = nodes[item.i];
+                    if (!(node instanceof HTMLElement)) {
+                        return;
+                    }
+                    node.scrollLeft = Number(item.l) || 0;
+                    node.scrollTop = Number(item.t) || 0;
+                });
+                window.requestAnimationFrame(finishRestore);
+            });
+        };
+
+        let restored = false;
+        const restoreOnce = () => {
+            if (restored) {
+                return;
+            }
+            restored = true;
+            restoreScrollState();
+        };
+
+        if (document.readyState === "loading") {
+            document.addEventListener("DOMContentLoaded", restoreOnce, { once: true });
+        } else {
+            restoreOnce();
+        }
+        window.addEventListener("pageshow", restoreOnce, { once: true });
+        window.addEventListener(
+            "load",
+            () => {
+                document.documentElement.classList.remove(pendingClass);
+            },
+            { once: true }
+        );
+
+        document.addEventListener(
+            "submit",
+            (event) => {
+                const form = event.target;
+                if (!(form instanceof HTMLFormElement)) {
+                    return;
+                }
+                if ((form.dataset.scrollRestore || "").toLowerCase() === "off") {
+                    return;
+                }
+                const action = form.getAttribute("action") || window.location.href;
+                const targetPath = getPathFromUrl(action);
+                saveScrollState(targetPath);
+            },
+            true
+        );
+    })();
+</script>
+{% if user.is_authenticated %}
+<script>
+    (function () {
+        const pageName = document.body?.dataset?.page || "";
+        const safeStorage = {
+            get(key) {
+                try {
+                    return localStorage.getItem(key);
+                } catch (error) {
+                    return null;
+                }
+            },
+            set(key, value) {
+                try {
+                    localStorage.setItem(key, value);
+                    return true;
+                } catch (error) {
+                    return false;
+                }
+            },
+            remove(key) {
+                try {
+                    localStorage.removeItem(key);
+                } catch (error) {
+                    // Ignore storage errors.
+                }
+            },
+        };
+
+        const parseStoredDraft = (raw) => {
+            if (!raw) {
+                return null;
+            }
+            try {
+                const parsed = JSON.parse(raw);
+                if (!parsed || typeof parsed !== "object" || typeof parsed.values !== "object") {
+                    return null;
+                }
+                return parsed;
+            } catch (error) {
+                return null;
+            }
+        };
+
+        const draftForms = Array.from(document.querySelectorAll("form[data-draft-key]"));
+        draftForms.forEach((form) => {
+            const draftKey = (form.dataset.draftKey || "").trim();
+            if (!draftKey) {
+                return;
+            }
+            const storageKey = `studypilot:draft:${draftKey}`;
+
+            const controls = Array.from(form.querySelectorAll("input[name], select[name], textarea[name]")).filter((control) => {
+                const tagName = (control.tagName || "").toLowerCase();
+                const type = (control.type || "").toLowerCase();
+                if (!control.name) {
+                    return false;
+                }
+                if (tagName === "input" && ["hidden", "submit", "button", "reset", "password", "file"].includes(type)) {
+                    return false;
+                }
+                return true;
+            });
+            if (!controls.length) {
+                return;
+            }
+
+            const serializeValues = () => {
+                const values = {};
+                controls.forEach((control) => {
+                    const type = (control.type || "").toLowerCase();
+                    if (type === "checkbox" || type === "radio") {
+                        values[control.name] = Boolean(control.checked);
+                        return;
+                    }
+                    values[control.name] = control.value;
+                });
+                return values;
+            };
+
+            const applyValues = (values) => {
+                controls.forEach((control) => {
+                    if (!Object.prototype.hasOwnProperty.call(values, control.name)) {
+                        return;
+                    }
+                    const type = (control.type || "").toLowerCase();
+                    if (type === "checkbox" || type === "radio") {
+                        control.checked = Boolean(values[control.name]);
+                        return;
+                    }
+                    control.value = values[control.name] ?? "";
+                });
+            };
+
+            const clearDraft = () => {
+                safeStorage.remove(storageKey);
+            };
+
+            const showDraftNotice = (message) => {
+                const existing = form.querySelector("[data-draft-notice]");
+                if (existing) {
+                    existing.remove();
+                }
+                const note = document.createElement("div");
+                note.className = "draft-notice";
+                note.setAttribute("data-draft-notice", "1");
+                note.innerHTML = `<span>${message}</span>`;
+
+                const clearBtn = document.createElement("button");
+                clearBtn.type = "button";
+                clearBtn.className = "btn btn-sm btn-outline-secondary";
+                clearBtn.textContent = "Discard Draft";
+                clearBtn.addEventListener("click", () => {
+                    clearDraft();
+                    note.remove();
+                });
+                note.appendChild(clearBtn);
+                form.insertBefore(note, form.firstChild);
+            };
+
+            const stored = parseStoredDraft(safeStorage.get(storageKey));
+            if (stored && stored.values) {
+                applyValues(stored.values);
+                const savedAt = stored.updatedAt ? new Date(stored.updatedAt) : null;
+                const timeLabel = savedAt && !Number.isNaN(savedAt.getTime())
+                    ? savedAt.toLocaleString()
+                    : "recently";
+                showDraftNotice(`Draft restored (${timeLabel}).`);
+            }
+
+            let saveTimer = null;
+            const scheduleSave = () => {
+                if (saveTimer) {
+                    clearTimeout(saveTimer);
+                }
+                saveTimer = setTimeout(() => {
+                    const payload = {
+                        updatedAt: new Date().toISOString(),
+                        values: serializeValues(),
+                    };
+                    try {
+                        safeStorage.set(storageKey, JSON.stringify(payload));
+                    } catch (error) {
+                        // Ignore serialization errors.
+                    }
+                }, 300);
+            };
+
+            form.addEventListener("input", scheduleSave);
+            form.addEventListener("change", scheduleSave);
+            form.addEventListener("submit", clearDraft);
+        });
+
+        const tourCompletedKey = "studypilot:onboarding:completed:v1";
+        if (safeStorage.get(tourCompletedKey) === "1") {
+            return;
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const hasTourQuery = params.get("tour") === "1";
+        const requestedStep = hasTourQuery ? Number.parseInt(params.get("step") || "1", 10) : null;
+        const tourUrls = {
+            study_input: "{% url 'study_input' %}",
+            generated_plan: "{% url 'generated_plan' %}",
+            edit_schedule: "{% url 'edit_schedule' %}",
+            progress: "{% url 'progress' %}",
+        };
+        const steps = [
+            {
+                id: 1,
+                page: "study_input",
+                selector: "#tour-generate-plan-btn",
+                title: "Step 1: Generate",
+                text: "Set subjects and periods, then use Generate Study Plan to build your week.",
+                next: `${tourUrls.generated_plan}?tour=1&step=2`,
+            },
+            {
+                id: 2,
+                page: "generated_plan",
+                selector: "#tour-edit-schedule-link",
+                title: "Step 2: Review Plan",
+                text: "Check timetable placement, then open Edit Schedule for safe task adjustments.",
+                next: `${tourUrls.edit_schedule}?tour=1&step=3`,
+            },
+            {
+                id: 3,
+                page: "edit_schedule",
+                selector: "#tour-safety-scan-btn",
+                title: "Step 3: Safety Check",
+                text: "Run a weekly safety scan before large edits to avoid overload and conflicts.",
+                next: `${tourUrls.progress}?tour=1&step=4`,
+            },
+            {
+                id: 4,
+                page: "progress",
+                selector: "#tour-open-insights-btn",
+                title: "Step 4: Track Results",
+                text: "Use Progress and Insights to monitor completion, adherence, risk, and workload.",
+                next: `${tourUrls.progress}`,
+            },
+        ];
+
+        let step = null;
+        if (hasTourQuery && requestedStep) {
+            const candidate = steps.find((item) => item.id === requestedStep);
+            if (candidate && candidate.page === pageName) {
+                step = candidate;
+            }
+        } else if (pageName === "study_input") {
+            step = steps[0];
+        }
+        if (!step) {
+            return;
+        }
+
+        const target = document.querySelector(step.selector);
+        if (!target) {
+            return;
+        }
+
+        target.classList.add("tour-highlight-target");
+        target.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+
+        const overlay = document.createElement("div");
+        overlay.className = "tour-overlay";
+        const panel = document.createElement("div");
+        panel.className = "tour-panel";
+        panel.innerHTML = `
+            <p class="tour-title">${step.title}</p>
+            <p class="tour-text">${step.text}</p>
+            <div class="tour-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary" data-tour-skip>Skip</button>
+                <button type="button" class="btn btn-sm btn-primary" data-tour-next>${step.id === 4 ? "Finish" : "Next"}</button>
+            </div>
+        `;
+        overlay.appendChild(panel);
+        document.body.appendChild(overlay);
+
+        const cleanupTourUi = () => {
+            target.classList.remove("tour-highlight-target");
+            overlay.remove();
+        };
+
+        panel.querySelector("[data-tour-skip]")?.addEventListener("click", () => {
+            safeStorage.set(tourCompletedKey, "1");
+            cleanupTourUi();
+        });
+        panel.querySelector("[data-tour-next]")?.addEventListener("click", () => {
+            if (step.id === 4) {
+                safeStorage.set(tourCompletedKey, "1");
+                cleanupTourUi();
+                return;
+            }
+            window.location.href = step.next;
+        });
+    })();
+</script>
+{% endif %}
+{% if user.is_authenticated and request.resolver_match.url_name != 'calendar' %}
+<script>
+    (function () {
+        const card = document.querySelector("[data-global-mini-card]");
+        if (!card) {
+            return;
+        }
+
+        const apiUrl = card.dataset.miniApiUrl || "/calendar/api/mini/";
+        const toolsToggle = card.querySelector("[data-global-mini-tools-toggle]");
+        const backButton = card.querySelector("[data-global-mini-back]");
+        const panel = card.querySelector("[data-global-mini-panel]");
+        const dayLabel = card.querySelector("[data-global-mini-day-label]");
+        const monthToggle = card.querySelector("[data-global-mini-month-toggle]");
+        const monthSelect = card.querySelector("[data-global-mini-month]");
+        const yearSelect = card.querySelector("[data-global-mini-year]");
+        const grid = card.querySelector("[data-global-mini-grid]");
+        const eventsWrap = card.querySelector("[data-global-mini-events]");
+        const mobileToolsQuery = window.matchMedia("(max-width: 61.9375rem)");
+        if (!toolsToggle || !backButton || !panel || !dayLabel || !monthToggle || !monthSelect || !yearSelect || !grid || !eventsWrap) {
+            return;
+        }
+
+        const now = new Date();
+        const state = {
+            year: now.getFullYear(),
+            month: now.getMonth() + 1,
+            selectedDay: now.getDate(),
+            eventsByDate: {},
+        };
+
+        const toIso = (year, month, day) =>
+            `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+        const formatDayLabel = (isoDate) => {
+            const [year, month, day] = isoDate.split("-").map((value) => Number.parseInt(value, 10));
+            const dateObj = new Date(year, month - 1, day);
+            return dateObj.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+        };
+
+        const format12h = (hhmm) => {
+            const [hourRaw, minuteRaw] = (hhmm || "00:00").split(":");
+            const hour = Number.parseInt(hourRaw || "0", 10);
+            const minute = Number.parseInt(minuteRaw || "0", 10);
+            const suffix = hour >= 12 ? "PM" : "AM";
+            const normalHour = hour % 12 || 12;
+            return `${String(normalHour).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${suffix}`;
+        };
+
+        const ensureYearOptions = (selectedYear) => {
+            yearSelect.innerHTML = "";
+            for (let year = selectedYear - 5; year <= selectedYear + 5; year += 1) {
+                const option = document.createElement("option");
+                option.value = String(year);
+                option.textContent = String(year);
+                yearSelect.appendChild(option);
+            }
+            yearSelect.value = String(selectedYear);
+        };
+
+        const setMonthPickerOpen = (open) => {
+            monthSelect.parentElement.hidden = !open;
+            monthToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        };
+
+        const syncToolsLayout = () => {
+            if (!mobileToolsQuery.matches) {
+                card.classList.remove("is-open");
+                panel.hidden = false;
+                toolsToggle.hidden = true;
+                toolsToggle.setAttribute("aria-expanded", "false");
+                setMonthPickerOpen(false);
+                return;
+            }
+            const isOpen = card.classList.contains("is-open");
+            panel.hidden = !isOpen;
+            toolsToggle.hidden = mobileToolsQuery.matches && isOpen;
+            toolsToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+            if (!isOpen) {
+                setMonthPickerOpen(false);
+            }
+        };
+
+        const renderDetails = (day) => {
+            const iso = toIso(state.year, state.month, day);
+            const events = state.eventsByDate[iso] || [];
+            dayLabel.textContent = formatDayLabel(iso);
+            eventsWrap.innerHTML = "";
+
+            const title = document.createElement("p");
+            title.className = "global-mini-events-title";
+            title.textContent = "Involved event(s)";
+            eventsWrap.appendChild(title);
+
+            if (!events.length) {
+                const empty = document.createElement("p");
+                empty.className = "global-mini-events-empty";
+                empty.textContent = "No events.";
+                eventsWrap.appendChild(empty);
+                return;
+            }
+
+            const list = document.createElement("ul");
+            list.className = "global-mini-events-list";
+            events.forEach((eventItem) => {
+                const row = document.createElement("li");
+                const name = document.createElement("p");
+                name.className = "global-mini-events-name";
+                name.textContent = eventItem.title;
+                row.appendChild(name);
+
+                const time = document.createElement("p");
+                time.className = "global-mini-events-time";
+                time.textContent = `${format12h(eventItem.start_at)} - ${format12h(eventItem.end_at)}`;
+                row.appendChild(time);
+
+                list.appendChild(row);
+            });
+            eventsWrap.appendChild(list);
+        };
+
+        const selectDay = (day) => {
+            state.selectedDay = day;
+            grid.querySelectorAll("[data-global-mini-day]").forEach((button) => {
+                const dayNum = Number.parseInt(button.dataset.globalMiniDay || "0", 10);
+                button.classList.toggle("selected", dayNum === day);
+            });
+            renderDetails(day);
+        };
+
+        const renderGrid = () => {
+            grid.innerHTML = "";
+            const firstDayIndex = new Date(state.year, state.month - 1, 1).getDay();
+            const daysInMonth = new Date(state.year, state.month, 0).getDate();
+            const totalCells = Math.ceil((firstDayIndex + daysInMonth) / 7) * 7;
+
+            if (state.selectedDay < 1 || state.selectedDay > daysInMonth) {
+                state.selectedDay = 1;
+            }
+
+            for (let cell = 0; cell < totalCells; cell += 1) {
+                if (cell < firstDayIndex || cell >= firstDayIndex + daysInMonth) {
+                    const muted = document.createElement("span");
+                    muted.className = "global-mini-day muted";
+                    grid.appendChild(muted);
+                    continue;
+                }
+
+                const day = cell - firstDayIndex + 1;
+                const iso = toIso(state.year, state.month, day);
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "global-mini-day";
+                button.dataset.globalMiniDay = String(day);
+                button.textContent = String(day);
+
+                if ((state.eventsByDate[iso] || []).length > 0) {
+                    button.classList.add("has-event");
+                }
+                if (day === state.selectedDay) {
+                    button.classList.add("selected");
+                }
+
+                button.addEventListener("click", () => selectDay(day));
+                grid.appendChild(button);
+            }
+        };
+
+        const loadMonth = async (year, month, preferredDay) => {
+            const url = new URL(apiUrl, window.location.origin);
+            url.searchParams.set("year", String(year));
+            url.searchParams.set("month", String(month));
+
+            const response = await fetch(url.toString(), {
+                method: "GET",
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            });
+            if (!response.ok) {
+                throw new Error(`Mini calendar request failed (${response.status})`);
+            }
+
+            const payload = await response.json();
+            state.year = Number.parseInt(payload.year || year, 10);
+            state.month = Number.parseInt(payload.month || month, 10);
+            state.eventsByDate = payload.events_by_date || {};
+
+            monthSelect.value = String(state.month);
+            ensureYearOptions(state.year);
+
+            const daysInMonth = new Date(state.year, state.month, 0).getDate();
+            const targetDay = Number.parseInt(preferredDay || "1", 10);
+            state.selectedDay = Math.max(1, Math.min(daysInMonth, targetDay));
+            renderGrid();
+            selectDay(state.selectedDay);
+        };
+
+        monthToggle.addEventListener("click", () => {
+            const picker = monthSelect.parentElement;
+            setMonthPickerOpen(picker.hidden);
+        });
+
+        toolsToggle.addEventListener("click", () => {
+            card.classList.toggle("is-open");
+            syncToolsLayout();
+        });
+        backButton.addEventListener("click", () => {
+            card.classList.remove("is-open");
+            syncToolsLayout();
+        });
+
+        monthSelect.addEventListener("change", async () => {
+            const pickedMonth = Number.parseInt(monthSelect.value || "0", 10);
+            const pickedYear = Number.parseInt(yearSelect.value || "0", 10);
+            if (pickedMonth < 1 || pickedMonth > 12 || pickedYear < 1970 || pickedYear > 2100) {
+                return;
+            }
+            await loadMonth(pickedYear, pickedMonth, 1);
+        });
+
+        yearSelect.addEventListener("change", async () => {
+            const pickedMonth = Number.parseInt(monthSelect.value || "0", 10);
+            const pickedYear = Number.parseInt(yearSelect.value || "0", 10);
+            if (pickedMonth < 1 || pickedMonth > 12 || pickedYear < 1970 || pickedYear > 2100) {
+                return;
+            }
+            await loadMonth(pickedYear, pickedMonth, 1);
+        });
+
+        if (mobileToolsQuery.addEventListener) {
+            mobileToolsQuery.addEventListener("change", syncToolsLayout);
+        } else if (mobileToolsQuery.addListener) {
+            mobileToolsQuery.addListener(syncToolsLayout);
+        }
+
+        ensureYearOptions(state.year);
+        monthSelect.value = String(state.month);
+        setMonthPickerOpen(false);
+        syncToolsLayout();
+        loadMonth(state.year, state.month, state.selectedDay).catch(() => {
+            renderGrid();
+            selectDay(state.selectedDay);
+        });
+    })();
+</script>
+{% endif %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

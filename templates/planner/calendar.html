@@ -1,0 +1,731 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row g-3 align-items-start">
+    <div class="col-12 col-xxl-9">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+            <div>
+                <h1 class="h3 mb-1">Calendar</h1>
+                <p class="text-muted mb-0">Click a date, add activities, and they will block the same time in your timetable.</p>
+            </div>
+        </div>
+
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <div class="d-flex justify-content-between align-items-center mb-3">
+                            <h2 class="h4 mb-0">{{ month_anchor|date:"F Y" }}</h2>
+                            <div class="d-flex gap-2">
+                                <a class="btn btn-sm btn-outline-secondary" href="{% url 'calendar' %}?month={{ prev_month }}&selected={{ selected_day|date:'Y-m-d' }}">&larr;</a>
+                                <a class="btn btn-sm btn-outline-secondary" href="{% url 'calendar' %}?month={{ next_month }}&selected={{ selected_day|date:'Y-m-d' }}">&rarr;</a>
+                            </div>
+                        </div>
+                        <table class="table table-borderless planner-calendar-grid mb-0">
+                            <thead>
+                                <tr>
+                                    <th>S</th>
+                                    <th>M</th>
+                                    <th>T</th>
+                                    <th>W</th>
+                                    <th>T</th>
+                                    <th>F</th>
+                                    <th>S</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for week in calendar_cells %}
+                                    <tr>
+                                        {% for cell in week %}
+                                            <td>
+                                                <a
+                                                    class="planner-calendar-day
+                                                    {% if cell.is_selected %}is-selected{% endif %}
+                                                    {% if cell.is_today %}is-today{% endif %}
+                                                    {% if not cell.is_current_month %}is-muted{% endif %}
+                                                    {% if cell.event_count %}has-events{% endif %}"
+                                                    href="{% url 'calendar' %}?month={{ month_anchor|date:'Y-m' }}&selected={{ cell.date|date:'Y-m-d' }}"
+                                                >
+                                                    <span class="day-num">{{ cell.day_number }}</span>
+                                                    {% if cell.event_count %}
+                                                        <small class="day-count">{{ cell.event_count }} event{{ cell.event_count|pluralize }}</small>
+                                                    {% endif %}
+                                                </a>
+                                            </td>
+                                        {% endfor %}
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-sm h-100">
+                    <div class="card-body">
+                        <h2 class="h4 mb-1">{{ selected_day|date:"l, F j, Y" }}</h2>
+                        {% if selected_events %}
+                            <p class="text-muted small mb-2">{{ selected_events|length }} activity{{ selected_events|length|pluralize }} on this day.</p>
+                            {% for event in selected_events %}
+                                <div class="planner-calendar-event-chip mb-2">
+                                    <p class="fw-semibold mb-1">{{ event.title }}</p>
+                                    <p class="small mb-1">{{ event.start_time|time:"H:i" }} - {{ event.end_time|time:"H:i" }}</p>
+                                    {% if event.notes %}
+                                        <p class="small mb-0 text-muted">{{ event.notes }}</p>
+                                    {% endif %}
+                                </div>
+                            {% endfor %}
+                        {% else %}
+                            <p class="text-muted mb-2">No event on this day.</p>
+                        {% endif %}
+
+                        <hr class="my-3">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <p class="small text-muted mb-0">Details only mode. Click button to create a new event.</p>
+                            <button
+                                class="btn btn-outline-primary btn-sm"
+                                type="button"
+                                data-bs-toggle="collapse"
+                                data-bs-target="#createEventPanel"
+                                aria-expanded="{% if show_create_form %}true{% else %}false{% endif %}"
+                                aria-controls="createEventPanel"
+                            >
+                                Make an Event
+                            </button>
+                        </div>
+                        <div id="createEventPanel" class="collapse{% if show_create_form %} show{% endif %}">
+                            <h3 class="h6 mb-2 mt-3">Add Activity</h3>
+                            <form method="post" data-draft-key="calendar_create_activity">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="create_activity">
+                                {% if form.non_field_errors %}
+                                    <div class="alert alert-danger py-2 mb-2">{{ form.non_field_errors }}</div>
+                                {% endif %}
+                                <div class="mb-2">
+                                    <label class="form-label mb-1">Activity</label>
+                                    {{ form.title }}
+                                    {{ form.title.errors }}
+                                </div>
+                                <div class="mb-2">
+                                    <label class="form-label mb-1">Date</label>
+                                    {{ form.date }}
+                                    {{ form.date.errors }}
+                                </div>
+                                <div class="row g-2">
+                                    <div class="col-6">
+                                        <label class="form-label mb-1">Start</label>
+                                        {{ form.start_time }}
+                                        {{ form.start_time.errors }}
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label mb-1">End</label>
+                                        {{ form.end_time }}
+                                        {{ form.end_time.errors }}
+                                    </div>
+                                </div>
+                                <div class="mt-2">
+                                    <label class="form-label mb-1">Reminder (minutes before)</label>
+                                    {{ form.reminder_minutes_before }}
+                                    {{ form.reminder_minutes_before.errors }}
+                                </div>
+                                <div class="mt-2">
+                                    <label class="form-label mb-1">Description (optional)</label>
+                                    {{ form.notes }}
+                                    {{ form.notes.errors }}
+                                </div>
+                                <div class="row g-2 mt-1">
+                                    <div class="col-6">
+                                        <label class="form-label mb-1">Repeat</label>
+                                        {{ form.recurrence_pattern }}
+                                        {{ form.recurrence_pattern.errors }}
+                                    </div>
+                                    <div class="col-6">
+                                        <label class="form-label mb-1">Repeat until</label>
+                                        {{ form.recurrence_until }}
+                                        {{ form.recurrence_until.errors }}
+                                        {% if form.recurrence_until.help_text %}
+                                            <p class="small text-muted mt-1 mb-0">{{ form.recurrence_until.help_text }}</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                                <button class="btn btn-primary btn-sm mt-3 w-100" type="submit">Save Activity</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm mt-3">
+            <div class="card-body">
+                <h2 class="h5 mb-3">All Activities</h2>
+                {% if all_events %}
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Time</th>
+                                    <th>Activity</th>
+                                    <th>Reminder</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for event in all_events %}
+                                    <tr>
+                                        <td>{{ event.date }}</td>
+                                        <td>{{ event.start_time|time:"H:i" }} - {{ event.end_time|time:"H:i" }}</td>
+                                        <td>
+                                            <div class="fw-semibold">{{ event.title }}</div>
+                                            {% if event.notes %}<small class="text-muted">{{ event.notes }}</small>{% endif %}
+                                        </td>
+                                        <td>{{ event.reminder_minutes_before }} min</td>
+                                        <td>
+                                            <div class="d-flex flex-wrap gap-1 justify-content-end">
+                                                <button
+                                                    class="btn btn-sm btn-outline-primary"
+                                                    type="button"
+                                                    data-bs-toggle="collapse"
+                                                    data-bs-target="#editActivityPanel{{ event.id }}"
+                                                    aria-expanded="{% if show_edit_activity_id == event.id %}true{% else %}false{% endif %}"
+                                                    aria-controls="editActivityPanel{{ event.id }}"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <form method="post" class="m-0" onsubmit="return confirm('Delete this activity?');">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="delete_activity">
+                                                    <input type="hidden" name="activity_id" value="{{ event.id }}">
+                                                    <button class="btn btn-sm btn-outline-danger" type="submit">Delete</button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr class="collapse-row">
+                                        <td colspan="5" class="pt-0">
+                                            <div id="editActivityPanel{{ event.id }}" class="collapse{% if show_edit_activity_id == event.id %} show{% endif %}">
+                                                <div class="border rounded-3 p-2 mb-2 bg-light-subtle">
+                                                    <h3 class="h6 mb-2">Edit Activity</h3>
+                                                    <form method="post" data-draft-key="calendar_edit_activity_{{ event.id }}">
+                                                        {% csrf_token %}
+                                                        <input type="hidden" name="action" value="update_activity">
+                                                        <input type="hidden" name="activity_id" value="{{ event.id }}">
+                                                        {% if event.edit_form.non_field_errors %}
+                                                            <div class="alert alert-danger py-2 mb-2">{{ event.edit_form.non_field_errors }}</div>
+                                                        {% endif %}
+                                                        <div class="row g-2">
+                                                            <div class="col-md-5">
+                                                                <label class="form-label mb-1">Activity</label>
+                                                                {{ event.edit_form.title }}
+                                                                {{ event.edit_form.title.errors }}
+                                                            </div>
+                                                            <div class="col-md-3">
+                                                                <label class="form-label mb-1">Date</label>
+                                                                {{ event.edit_form.date }}
+                                                                {{ event.edit_form.date.errors }}
+                                                            </div>
+                                                            <div class="col-md-2">
+                                                                <label class="form-label mb-1">Start</label>
+                                                                {{ event.edit_form.start_time }}
+                                                                {{ event.edit_form.start_time.errors }}
+                                                            </div>
+                                                            <div class="col-md-2">
+                                                                <label class="form-label mb-1">End</label>
+                                                                {{ event.edit_form.end_time }}
+                                                                {{ event.edit_form.end_time.errors }}
+                                                            </div>
+                                                            <div class="col-md-3">
+                                                                <label class="form-label mb-1">Reminder</label>
+                                                                {{ event.edit_form.reminder_minutes_before }}
+                                                                {{ event.edit_form.reminder_minutes_before.errors }}
+                                                            </div>
+                                                            <div class="col-md-9">
+                                                                <label class="form-label mb-1">Description</label>
+                                                                {{ event.edit_form.notes }}
+                                                                {{ event.edit_form.notes.errors }}
+                                                            </div>
+                                                        </div>
+                                                        <div class="d-flex flex-wrap justify-content-end gap-2 mt-2">
+                                                            <button class="btn btn-sm btn-primary" type="submit">Save Changes</button>
+                                                            <button
+                                                                class="btn btn-sm btn-outline-secondary"
+                                                                type="button"
+                                                                data-bs-toggle="collapse"
+                                                                data-bs-target="#editActivityPanel{{ event.id }}"
+                                                                aria-controls="editActivityPanel{{ event.id }}"
+                                                            >Cancel</button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% if all_events_page and all_events_page.has_other_pages %}
+                        <nav aria-label="Calendar events pages" class="mt-3">
+                            <ul class="pagination pagination-sm mb-0">
+                                {% if all_events_page.has_previous %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="{% url 'calendar' %}?month={{ month_anchor|date:'Y-m' }}&selected={{ selected_day|date:'Y-m-d' }}&event_page={{ all_events_page.previous_page_number }}">Previous</a>
+                                    </li>
+                                {% else %}
+                                    <li class="page-item disabled"><span class="page-link">Previous</span></li>
+                                {% endif %}
+                                <li class="page-item disabled">
+                                    <span class="page-link">Page {{ all_events_page.number }} of {{ all_events_page.paginator.num_pages }}</span>
+                                </li>
+                                {% if all_events_page.has_next %}
+                                    <li class="page-item">
+                                        <a class="page-link" href="{% url 'calendar' %}?month={{ month_anchor|date:'Y-m' }}&selected={{ selected_day|date:'Y-m-d' }}&event_page={{ all_events_page.next_page_number }}">Next</a>
+                                    </li>
+                                {% else %}
+                                    <li class="page-item disabled"><span class="page-link">Next</span></li>
+                                {% endif %}
+                            </ul>
+                        </nav>
+                    {% endif %}
+                {% else %}
+                    <p class="text-muted mb-0">No activities this month.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-xxl-3">
+        <button
+            type="button"
+            class="planner-tools-toggle-btn"
+            data-planner-tools-toggle
+            aria-expanded="false"
+        >Mini Calendar</button>
+        <aside class="planner-right-rail" data-planner-tools-panel>
+            <button
+                type="button"
+                class="planner-tools-back-btn"
+                data-planner-tools-back
+            >Back</button>
+            <article
+                class="mini-calendar-card"
+                data-mini-year="{{ mini_calendar_year }}"
+                data-mini-month="{{ mini_calendar_month }}"
+                data-mini-api-url="{% url 'mini_calendar_api' %}"
+            >
+                <div class="mini-calendar-active-bar">
+                    <p data-mini-day-label>Select a date</p>
+                    <button
+                        type="button"
+                        class="mini-calendar-active-toggle"
+                        data-mini-month-toggle
+                        aria-label="Select month and year"
+                        aria-expanded="false"
+                    >v</button>
+                </div>
+
+                <div class="mini-calendar-panel">
+                    <div class="mini-calendar-month-row">
+                        <h3 class="mini-calendar-title" data-mini-month-title>{{ mini_calendar_month_label }}</h3>
+                    </div>
+                    <div class="mini-calendar-month-picker" data-mini-month-picker hidden>
+                        <select class="mini-calendar-month-select" data-mini-month-select aria-label="Choose month">
+                            <option value="1">January</option>
+                            <option value="2">February</option>
+                            <option value="3">March</option>
+                            <option value="4">April</option>
+                            <option value="5">May</option>
+                            <option value="6">June</option>
+                            <option value="7">July</option>
+                            <option value="8">August</option>
+                            <option value="9">September</option>
+                            <option value="10">October</option>
+                            <option value="11">November</option>
+                            <option value="12">December</option>
+                        </select>
+                        <select class="mini-calendar-year-select" data-mini-year-select aria-label="Choose year"></select>
+                    </div>
+
+                    <div class="mini-calendar-weekdays">
+                        <span>S</span>
+                        <span>M</span>
+                        <span>T</span>
+                        <span>W</span>
+                        <span>T</span>
+                        <span>F</span>
+                        <span>S</span>
+                    </div>
+                    <div class="mini-calendar-grid" data-mini-calendar-grid>
+                        {% for week in mini_calendar_weeks %}
+                            {% for day in week %}
+                                {% if day == 0 %}
+                                    <span class="mini-calendar-day muted" aria-hidden="true"></span>
+                                {% else %}
+                                    <button
+                                        type="button"
+                                        class="mini-calendar-day{% if day in mini_calendar_event_days %} has-event{% endif %}{% if day == mini_calendar_today_day %} selected{% endif %}"
+                                        data-mini-day="{{ day }}"
+                                    >{{ day }}</button>
+                                {% endif %}
+                            {% endfor %}
+                        {% endfor %}
+                    </div>
+
+                    <div class="mini-calendar-details">
+                        <div data-mini-day-events></div>
+                    </div>
+                </div>
+            </article>
+            {{ mini_calendar_events_by_date|json_script:"mini-calendar-events-data" }}
+        </aside>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (function () {
+        const toolsToggle = document.querySelector("[data-planner-tools-toggle]");
+        const toolsBack = document.querySelector("[data-planner-tools-back]");
+        const toolsPanel = document.querySelector("[data-planner-tools-panel]");
+        const mobileToolsQuery = window.matchMedia("(max-width: 61.9375rem)");
+
+        const syncToolsPanel = () => {
+            if (!toolsToggle || !toolsPanel) {
+                return;
+            }
+            if (!mobileToolsQuery.matches) {
+                toolsPanel.classList.remove("is-open");
+                toolsPanel.hidden = false;
+                toolsToggle.hidden = true;
+                toolsToggle.setAttribute("aria-expanded", "false");
+                return;
+            }
+            const isOpen = toolsPanel.classList.contains("is-open");
+            toolsPanel.hidden = !isOpen;
+            toolsToggle.hidden = mobileToolsQuery.matches && isOpen;
+            toolsToggle.setAttribute("aria-expanded", isOpen ? "true" : "false");
+        };
+
+        if (toolsToggle && toolsPanel) {
+            toolsToggle.addEventListener("click", () => {
+                toolsPanel.classList.toggle("is-open");
+                syncToolsPanel();
+            });
+            if (toolsBack) {
+                toolsBack.addEventListener("click", () => {
+                    toolsPanel.classList.remove("is-open");
+                    syncToolsPanel();
+                });
+            }
+            if (mobileToolsQuery.addEventListener) {
+                mobileToolsQuery.addEventListener("change", syncToolsPanel);
+            } else if (mobileToolsQuery.addListener) {
+                mobileToolsQuery.addListener(syncToolsPanel);
+            }
+            syncToolsPanel();
+        }
+
+        const card = document.querySelector(".mini-calendar-card");
+        if (!card) {
+            return;
+        }
+        const dataEl = document.getElementById("mini-calendar-events-data");
+
+        const now = new Date();
+        const parsedYear = Number.parseInt(card.dataset.miniYear || "0", 10);
+        const parsedMonth = Number.parseInt(card.dataset.miniMonth || "0", 10);
+        const initialYear = parsedYear > 0 ? parsedYear : now.getFullYear();
+        const initialMonth = parsedMonth >= 1 && parsedMonth <= 12 ? parsedMonth : now.getMonth() + 1;
+
+        const grid = card.querySelector("[data-mini-calendar-grid]");
+        const dayLabel = card.querySelector("[data-mini-day-label]");
+        const dayEventsWrap = card.querySelector("[data-mini-day-events]");
+        const monthTitle = card.querySelector("[data-mini-month-title]");
+        const monthToggleButtons = Array.from(card.querySelectorAll("[data-mini-month-toggle]"));
+        const monthPicker = card.querySelector("[data-mini-month-picker]");
+        const monthSelect = card.querySelector("[data-mini-month-select]");
+        const yearSelect = card.querySelector("[data-mini-year-select]");
+        const apiUrl = card.dataset.miniApiUrl || "/calendar/api/mini/";
+        if (!grid || !dayLabel || !dayEventsWrap || !monthTitle) {
+            return;
+        }
+
+        let eventsByDate = {};
+        if (dataEl) {
+            try {
+                eventsByDate = JSON.parse(dataEl.textContent || "{}");
+            } catch (error) {
+                eventsByDate = {};
+            }
+        }
+
+        const initialSelectedButton = card.querySelector("[data-mini-day].selected");
+        const initialSelectedDay = initialSelectedButton
+            ? Number.parseInt(initialSelectedButton.dataset.miniDay || "0", 10)
+            : 0;
+        const state = {
+            year: initialYear,
+            month: initialMonth,
+            selectedDay: initialSelectedDay || 1,
+            monthLabel: monthTitle.textContent.trim(),
+        };
+
+        const toIso = (year, month, day) =>
+            `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+
+        const formatDayLabel = (isoDate) => {
+            const [y, m, d] = isoDate.split("-").map((value) => Number.parseInt(value, 10));
+            const dt = new Date(y, m - 1, d);
+            return `${dt.toLocaleDateString("en-US", { weekday: "long" })}, ${dt.toLocaleDateString("en-US", {
+                day: "numeric",
+                month: "long",
+                year: "numeric",
+            })}`;
+        };
+
+        const formatMonthLabel = (year, month) =>
+            new Date(year, month - 1, 1).toLocaleDateString("en-US", {
+                month: "long",
+                year: "numeric",
+            });
+
+        const toTwelveHour = (hhmm) => {
+            const [hourRaw, minuteRaw] = (hhmm || "00:00").split(":");
+            const hour = Number.parseInt(hourRaw || "0", 10);
+            const minute = Number.parseInt(minuteRaw || "0", 10);
+            const period = hour >= 12 ? "PM" : "AM";
+            const normalizedHour = hour % 12 || 12;
+            return `${String(normalizedHour).padStart(2, "0")}:${String(minute).padStart(2, "0")} ${period}`;
+        };
+
+        const ensureYearOptions = (selectedYear) => {
+            if (!yearSelect) {
+                return;
+            }
+            const minYear = selectedYear - 5;
+            const maxYear = selectedYear + 5;
+            yearSelect.innerHTML = "";
+            for (let year = minYear; year <= maxYear; year += 1) {
+                const option = document.createElement("option");
+                option.value = String(year);
+                option.textContent = String(year);
+                yearSelect.appendChild(option);
+            }
+            yearSelect.value = String(selectedYear);
+        };
+
+        const syncPickerValues = () => {
+            if (monthSelect) {
+                monthSelect.value = String(state.month);
+            }
+            if (yearSelect) {
+                const hasYear = Array.from(yearSelect.options).some(
+                    (option) => Number.parseInt(option.value || "0", 10) === state.year
+                );
+                if (!hasYear) {
+                    ensureYearOptions(state.year);
+                } else {
+                    yearSelect.value = String(state.year);
+                }
+            }
+        };
+
+        const renderGrid = () => {
+            monthTitle.textContent = state.monthLabel || formatMonthLabel(state.year, state.month);
+            grid.innerHTML = "";
+
+            const firstDayIndex = new Date(state.year, state.month - 1, 1).getDay();
+            const daysInMonth = new Date(state.year, state.month, 0).getDate();
+            const totalCells = Math.ceil((firstDayIndex + daysInMonth) / 7) * 7;
+
+            if (state.selectedDay < 1 || state.selectedDay > daysInMonth) {
+                state.selectedDay = 1;
+            }
+
+            for (let cell = 0; cell < totalCells; cell += 1) {
+                if (cell < firstDayIndex || cell >= firstDayIndex + daysInMonth) {
+                    const muted = document.createElement("span");
+                    muted.className = "mini-calendar-day muted";
+                    muted.setAttribute("aria-hidden", "true");
+                    grid.appendChild(muted);
+                    continue;
+                }
+
+                const dayNumber = cell - firstDayIndex + 1;
+                const isoDate = toIso(state.year, state.month, dayNumber);
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "mini-calendar-day";
+                button.dataset.miniDay = String(dayNumber);
+                button.textContent = String(dayNumber);
+
+                if ((eventsByDate[isoDate] || []).length > 0) {
+                    button.classList.add("has-event");
+                }
+                if (dayNumber === state.selectedDay) {
+                    button.classList.add("selected");
+                }
+
+                button.addEventListener("click", () => {
+                    selectDay(dayNumber);
+                });
+                grid.appendChild(button);
+            }
+        };
+
+        const renderDetails = (day) => {
+            const isoDate = toIso(state.year, state.month, day);
+            dayLabel.textContent = formatDayLabel(isoDate);
+            dayEventsWrap.innerHTML = "";
+
+            const sectionTitle = document.createElement("p");
+            sectionTitle.className = "mini-calendar-detail-title";
+            sectionTitle.textContent = "Involved event(s)";
+            dayEventsWrap.appendChild(sectionTitle);
+
+            const events = eventsByDate[isoDate] || [];
+            if (!events.length) {
+                const empty = document.createElement("p");
+                empty.className = "small text-muted mb-2 mini-calendar-empty";
+                empty.textContent = "No events.";
+                dayEventsWrap.appendChild(empty);
+                return;
+            }
+
+            const list = document.createElement("ul");
+            list.className = "mini-calendar-list";
+            events.forEach((eventItem) => {
+                const item = document.createElement("li");
+                const title = document.createElement("p");
+                title.className = "mini-calendar-item-title";
+                title.textContent = eventItem.title;
+                item.appendChild(title);
+
+                const timeRange = document.createElement("p");
+                timeRange.className = "mini-calendar-item-time";
+                timeRange.textContent = `${toTwelveHour(eventItem.start_at)} - ${toTwelveHour(eventItem.end_at)}`;
+                item.appendChild(timeRange);
+
+                if (eventItem.description) {
+                    const description = document.createElement("p");
+                    description.className = "mini-calendar-item-note";
+                    description.textContent = eventItem.description;
+                    item.appendChild(description);
+                }
+                list.appendChild(item);
+            });
+            dayEventsWrap.appendChild(list);
+        };
+
+        const selectDay = (day) => {
+            state.selectedDay = day;
+            const dayButtons = Array.from(card.querySelectorAll("[data-mini-day]"));
+            dayButtons.forEach((button) => {
+                button.classList.toggle("selected", Number.parseInt(button.dataset.miniDay || "0", 10) === day);
+            });
+            renderDetails(day);
+        };
+
+        const setPickerOpen = (open) => {
+            if (!monthPicker) {
+                return;
+            }
+            monthPicker.hidden = !open;
+            monthToggleButtons.forEach((button) => {
+                button.setAttribute("aria-expanded", open ? "true" : "false");
+            });
+        };
+
+        const loadMonth = async (year, month) => {
+            const url = new URL(apiUrl, window.location.origin);
+            url.searchParams.set("year", String(year));
+            url.searchParams.set("month", String(month));
+
+            const response = await fetch(url.toString(), {
+                method: "GET",
+                credentials: "same-origin",
+                headers: { Accept: "application/json" },
+            });
+            if (!response.ok) {
+                throw new Error(`Mini calendar API failed (${response.status})`);
+            }
+
+            const payload = await response.json();
+            state.year = Number.parseInt(payload.year, 10) || year;
+            state.month = Number.parseInt(payload.month, 10) || month;
+            state.monthLabel = payload.month_label || formatMonthLabel(state.year, state.month);
+            eventsByDate = payload.events_by_date || {};
+
+            state.selectedDay = Number.parseInt(payload.today_day || "0", 10);
+            if (state.selectedDay < 1) {
+                state.selectedDay = 1;
+            }
+
+            ensureYearOptions(state.year);
+            syncPickerValues();
+            renderGrid();
+            selectDay(state.selectedDay);
+        };
+
+        ensureYearOptions(state.year);
+        syncPickerValues();
+
+        monthToggleButtons.forEach((button) => {
+            button.addEventListener("click", () => {
+                const shouldOpen = monthPicker ? monthPicker.hidden : false;
+                setPickerOpen(shouldOpen);
+                if (!monthPicker || monthPicker.hidden) {
+                    return;
+                }
+                if (monthSelect) {
+                    monthSelect.focus();
+                } else if (yearSelect) {
+                    yearSelect.focus();
+                }
+            });
+        });
+
+        if (monthSelect && yearSelect) {
+            const applyPickedMonthYear = async () => {
+                const pickedMonth = Number.parseInt(monthSelect.value || "0", 10);
+                const pickedYear = Number.parseInt(yearSelect.value || "0", 10);
+                if (pickedMonth < 1 || pickedMonth > 12 || pickedYear < 1970 || pickedYear > 2100) {
+                    return;
+                }
+
+                monthSelect.disabled = true;
+                yearSelect.disabled = true;
+                try {
+                    await loadMonth(pickedYear, pickedMonth);
+                    setPickerOpen(false);
+                } catch (error) {
+                    // Keep current month if request fails.
+                } finally {
+                    monthSelect.disabled = false;
+                    yearSelect.disabled = false;
+                }
+            };
+
+            monthSelect.addEventListener("change", applyPickedMonthYear);
+            yearSelect.addEventListener("change", applyPickedMonthYear);
+        }
+
+        document.addEventListener("click", (event) => {
+            if (!monthPicker || monthPicker.hidden) {
+                return;
+            }
+            if (!card.contains(event.target)) {
+                setPickerOpen(false);
+            }
+        });
+
+        renderGrid();
+        if (state.selectedDay > 0) {
+            selectDay(state.selectedDay);
+        }
+    })();
+</script>
+{% endblock %}

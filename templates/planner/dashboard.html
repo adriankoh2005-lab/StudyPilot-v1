@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% load duration_extras %}
+
+{% block content %}
+<h1 class="h3 mb-3">Dashboard</h1>
+<p class="text-muted">Week: {{ week_start }} to {{ week_end }}</p>
+
+<div class="row g-4 mb-4">
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Completion Rate</h2>
+                <p class="display-6 mb-2">{{ completion_rate }}%</p>
+                <div class="progress planner-progress" role="progressbar" aria-label="Completion Rate" aria-valuenow="{{ completion_rate }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar" style="width: {{ completion_rate }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 text-uppercase text-muted">Adherence Rate</h2>
+                <p class="display-6 mb-2">{{ adherence_rate }}%</p>
+                <p class="small text-muted mb-0">{{ actual_hours|duration_label }} actual / {{ planned_hours|duration_label }} planned</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Upcoming Deadlines</h2>
+                {% if upcoming_deadlines %}
+                    <div class="table-responsive">
+                        <table class="table table-sm mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Subject</th>
+                                    <th>Nearest Deadline</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in upcoming_deadlines %}
+                                    <tr>
+                                        <td>{{ item.subject.name }}</td>
+                                        <td>{{ item.nearest_deadline }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-muted mb-0">No upcoming deadlines.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Subject Time Distribution</h2>
+                <canvas id="subjectPieChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h2 class="h6 mb-3">Study Hours Per Day</h2>
+                <canvas id="dailyBarChart" height="220"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    const pieLabels = {{ pie_labels|safe }};
+    const pieValues = {{ pie_values|safe }};
+    const barLabels = {{ bar_labels|safe }};
+    const barValues = {{ bar_values|safe }};
+    const formatDurationFromHours = (hoursValue) => {
+        const value = Number(hoursValue);
+        if (!Number.isFinite(value)) {
+            return "0 minutes";
+        }
+        const totalMinutes = Math.max(0, Math.round(value * 60));
+        const wholeHours = Math.floor(totalMinutes / 60);
+        const minutes = totalMinutes % 60;
+        if (wholeHours === 0) {
+            return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+        }
+        if (minutes === 0) {
+            return `${wholeHours} hour${wholeHours === 1 ? "" : "s"}`;
+        }
+        return `${wholeHours} hour${wholeHours === 1 ? "" : "s"} ${minutes} minute${minutes === 1 ? "" : "s"}`;
+    };
+
+    const hasPieData = pieValues.some(v => v > 0);
+    if (hasPieData) {
+        new Chart(document.getElementById('subjectPieChart'), {
+            type: 'pie',
+            data: {
+                labels: pieLabels,
+                datasets: [{
+                    data: pieValues,
+                    backgroundColor: ['#1f4f7f', '#2f7d6f', '#f2b84e', '#d06b4d', '#4c6a9c', '#2f98a2']
+                }]
+            },
+            options: {
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: (context) => {
+                                const label = context.label || "Subject";
+                                return `${label}: ${formatDurationFromHours(context.parsed)}`;
+                            }
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    new Chart(document.getElementById('dailyBarChart'), {
+        type: 'bar',
+        data: {
+            labels: barLabels,
+            datasets: [{
+                label: 'Study Time',
+                data: barValues,
+                backgroundColor: '#1f4f7f'
+            }]
+        },
+        options: {
+            plugins: {
+                tooltip: {
+                    callbacks: {
+                        label: (context) => {
+                            const label = context.dataset.label || "Study Time";
+                            return `${label}: ${formatDurationFromHours(context.parsed.y)}`;
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        callback: (value) => formatDurationFromHours(value)
+                    }
+                }
+            }
+        }
+    });
+</script>
+{% endblock %}

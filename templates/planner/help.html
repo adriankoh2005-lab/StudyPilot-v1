@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+    <div>
+        <h1 class="h3 mb-1">Help Center</h1>
+        <p class="text-muted mb-0">Quick guidance for setup, planning, editing, analytics, and troubleshooting.</p>
+    </div>
+    {% if user.is_authenticated %}
+        <a href="{% url 'settings' %}" class="btn btn-outline-primary btn-sm">Open Settings</a>
+    {% else %}
+        <a href="{% url 'login' %}" class="btn btn-outline-primary btn-sm">Login</a>
+    {% endif %}
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Quick Start</h2>
+                <ol class="mb-0">
+                    {% if user.is_authenticated %}
+                        <li class="mb-2">Add subjects and configure study periods in <a href="{% url 'study_input' %}">Study Input</a>.</li>
+                        <li class="mb-2">Generate your weekly timetable from <a href="{% url 'study_input' %}">Study Input</a> and review it in <a href="{% url 'generated_plan' %}">Study Plan</a>.</li>
+                        <li class="mb-2">Drag tasks in <a href="{% url 'generated_plan' %}">Study Plan</a> to move/swap tasks quickly.</li>
+                        <li class="mb-2">Use <a href="{% url 'edit_schedule' %}">Edit Schedule</a> for safety checks, smart reschedule, and manual updates with Planned/Actual in minutes.</li>
+                        <li class="mb-2">Use <a href="{% url 'focus_timer' %}">Focus Timer</a> to log real study time and improve completion accuracy.</li>
+                        <li>Track outcomes in <a href="{% url 'progress' %}">Progress</a>, <a href="{% url 'insights_hub' %}">Insights</a>, <a href="{% url 'weekly_review' %}">Weekly Review</a>, and <a href="{% url 'history' %}">History</a>.</li>
+                    {% else %}
+                        <li class="mb-2">Create an account from <a href="{% url 'register' %}">Register</a>.</li>
+                        <li class="mb-2">Log in and open <a href="{% url 'study_input' %}">Study Input</a>.</li>
+                        <li>Add your subjects and generate your first study plan.</li>
+                    {% endif %}
+                </ol>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-body">
+                <h2 class="h5 mb-3">Common Actions</h2>
+                <ul class="small mb-0">
+                    <li class="mb-2">Export timetable as PDF from the Study Plan page.</li>
+                    <li class="mb-2">Use Undo + History Details to restore, review, and clean timetable snapshots.</li>
+                    <li class="mb-2">Reschedule missed tasks or run Auto Replan in Edit Schedule.</li>
+                    <li class="mb-2">Update Planned/Actual using minutes in Edit Schedule (for example: 45, 90, 120).</li>
+                    <li class="mb-2">Manage reminders in Notifications (filter/search, bulk read/unread, delete selected, delete all read).</li>
+                    <li class="mb-2">Use Insights to check completion/adherence, subject risk, and workload pressure in one place.</li>
+                    <li class="mb-2">Track historical completion in History.</li>
+                    <li>Tune AI provider and retention rules in Settings.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body">
+        <h2 class="h5 mb-3">FAQ</h2>
+        <div class="accordion" id="helpFaq">
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#faqOne">
+                        Why are some tasks not fully completed even when I studied?
+                    </button>
+                </h3>
+                <div id="faqOne" class="accordion-collapse collapse show" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Completion is based on task state plus actual duration data. Keep `Actual (min)` updated in Edit Schedule or log time in Focus Timer.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqTwo">
+                        Can I sync this planner with external calendars?
+                    </button>
+                </h3>
+                <div id="faqTwo" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        External calendar sync is currently disabled. Use the built-in Calendar page to manage events that block timetable time.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqThree">
+                        My schedule feels overloaded. What should I tweak first?
+                    </button>
+                </h3>
+                <div id="faqThree" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Lower daily hours, shorten period length, and keep adaptive auto-tune enabled. Then run the weekly safety check in Edit Schedule.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqFour">
+                        Does dragging in Study Plan move only one period or the whole task?
+                    </button>
+                </h3>
+                <div id="faqFour" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Drag-and-drop actions now move or swap the whole task entry. It does not split the task into partial period fragments.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqFive">
+                        How do Undo and History Details work?
+                    </button>
+                </h3>
+                <div id="faqFive" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Undo restores the latest saved timetable snapshot for the current week. In History Details, you can remove single entries, clear this week history, or delete all history.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqSix">
+                        What does the red number on Notifications mean?
+                    </button>
+                </h3>
+                <div id="faqSix" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        The red badge shows unread notification count. It hides automatically when there are no unread items.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqSeven">
+                        Can I manage many notifications at once?
+                    </button>
+                </h3>
+                <div id="faqSeven" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Yes. Use Select all visible or individual checkboxes, then use Mark Selected Read, Mark Selected Unread, or Delete Selected. You can also use Delete All Read for one-click cleanup.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqEight">
+                        What export options are available now?
+                    </button>
+                </h3>
+                <div id="faqEight" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        PDF export is available for printable/shareable timetable output. History and insights still support CSV export where provided.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqNine">
+                        Why can't I drag a task to some places?
+                    </button>
+                </h3>
+                <div id="faqNine" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Drag actions are limited to current-week study tasks and valid timetable slots. Busy blocks and invalid drop targets are blocked.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqTen">
+                        How does mini calendar behavior differ on desktop vs mobile?
+                    </button>
+                </h3>
+                <div id="faqTen" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        On desktop, mini calendar stays visible in the right panel. On mobile, open it using the Mini Calendar button and close with Back.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqEleven">
+                        Which page should I use: Progress or Insights?
+                    </button>
+                </h3>
+                <div id="faqEleven" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Use Progress for wider trend tracking across multiple weeks. Use Weekly Review for this-week vs last-week comparison and coaching context.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqTwelve">
+                        What format should I use for Planned and Actual in Edit Schedule?
+                    </button>
+                </h3>
+                <div id="faqTwelve" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Enter minutes as whole numbers (for example: 30, 45, 75, 90, 120). This keeps planning and adherence math consistent across pages.
+                    </div>
+                </div>
+            </div>
+            <div class="accordion-item">
+                <h3 class="accordion-header">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#faqThirteen">
+                        Why does a completed row stay in Edit Schedule?
+                    </button>
+                </h3>
+                <div id="faqThirteen" class="accordion-collapse collapse" data-bs-parent="#helpFaq">
+                    <div class="accordion-body">
+                        Completed rows stay visible and are highlighted so you can review or reverse accidental completion toggles without losing the task row.
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm">
+    <div class="card-body">
+        <h2 class="h5 mb-3">Troubleshooting</h2>
+        <ul class="small mb-0">
+            <li class="mb-2">If calendar entries look wrong, edit the event directly on the Calendar page and refresh once.</li>
+            <li class="mb-2">If old data feels noisy, run cleanup from Settings based on your retention rules.</li>
+            <li class="mb-2">If task durations look off, review Planned/Actual (min) in Edit Schedule and recent logs in Focus Timer.</li>
+            <li class="mb-2">If unread badge looks wrong, use Mark All Read in Notifications and refresh once.</li>
+            <li>If reminders are missing, verify reminder lead days, notification retention settings, and unread items in Notifications.</li>
+        </ul>
+    </div>
+</div>
+{% endblock %}
